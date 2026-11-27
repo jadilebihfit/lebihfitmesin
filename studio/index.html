@@ -287,7 +287,7 @@ $('#f').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new For
 let BK=null;
 function bikin(folder,file){BK={folder,file,suara:/_(TikTok|Youtube|Instagram)_/i.test(file)||folder==='referensi'?'ulang':'asli'};
  $('#bkt').textContent='Bikin video dari '+file;$('#bkcat').value='';setSuara('#segb',BK.suara);$('#bkh').textContent=HINT[BK.suara];$('#bk').hidden=false;}
-document.querySelectorAll('#segb button').forEach(b=>b.onclick=()=>{BK.suara=b.dataset.v;setSuara('#segb',BK.suara);$('#bkh').textContent=HINT[BK.suara];});
+function pilihBK(v){BK.suara=v;setSuara('#segb',v);$('#bkh').textContent=HINT[v];}
 async function bikinGo(){const r=await fetch('/api/bikin',{method:'POST',body:JSON.stringify({folder:BK.folder,file:BK.file,catatan:$('#bkcat').value,suara:BK.suara})});const j=await r.json();if(!r.ok)return alert(j.error||'gagal');$('#bk').hidden=true;alert('Masuk antrian. Pantau di Antrian.');load();}
 async function asetAksi(file,prompt,hapus){if(hapus&&!confirm('Hapus aset '+file+'?'))return;await fetch('/api/aset',{method:'POST',body:JSON.stringify({file,prompt,hapus:!!hapus})});if(hapus)load();}
 async function load(){
@@ -379,8 +379,8 @@ load();setInterval(()=>{if(busy())load();},3000);
  <b id="bkt" style="word-break:break-all"></b>
  <div class="vlbl" style="margin:0">Suara narasi</div>
  <div class="seg" id="segb" style="margin:0">
-  <button type="button" data-v="ulang">✍️ VO baru (AI)</button>
-  <button type="button" data-v="asli">🔊 Audio asli</button>
+  <button type="button" data-v="ulang" onclick="pilihBK('ulang')">✍️ VO baru (AI)</button>
+  <button type="button" data-v="asli" onclick="pilihBK('asli')">🔊 Audio asli</button>
  </div>
  <div class="vlbl" id="bkh" style="margin:0"></div>
  <textarea id="bkcat" placeholder="Catatan buat Claude (opsional), misal: fokus ke poin kedua, 30 detik"></textarea>
