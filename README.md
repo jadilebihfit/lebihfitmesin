@@ -37,3 +37,12 @@ Cookies IG (opsional, buat pantau profil): export `instagram.com_cookies.txt` (e
 - `make.sh PAGE.html AUDIO OUT.mp4` : render + encode + cek frame loncat (`jump.py`)
 - `thumbL.js` : thumbnail (`LCFG.<id>`), `snap.js` : preview frame
 - `example/` : batch lama (vids3/vids4)
+
+## Pekerja video otomatis (PC)
+`worker/worker.js` ambil kiriman yang bahannya udah siap dari NAS (`GET /api/kerja`), lalu:
+1. narasi: **upload = suara asli**, **link = Claude nulis ulang naskah + suara AI** (edge-tts `id-ID-ArdiNeural`)
+2. `prep.py` -> timestamp kata
+3. `claude -p` (login Claude di PC) baca `worker/PANDUAN.md` + bahan + referensi + output sebelumnya -> tulis `vids.js`, `keys.json`, `thumb.js`, `meta.json`
+4. dites di Chrome (error / kata hilang -> Claude benerin, maks 2x) -> render 60fps -> ffmpeg -> upload `output/<tanggal>_lebihfit_<slug>.mp4 + .jpg`
+Folder kerja: `%LOCALAPPDATA%\lebihfit-kerja\<id>` (log: `worker.log`). Resep scene disimpan di `_kit/hasil/<nama>/`.
+Nyalain tanpa jendela: `wscript worker\worker.vbs` (taruh shortcut-nya di folder Startup biar otomatis).

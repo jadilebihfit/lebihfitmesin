@@ -1,0 +1,183 @@
+// LEBIHFIT pekerja video (jalan di PC): ambil tugas dari NAS -> Claude nulis naskah/scene -> suara -> render -> upload ke output/
+// Jalankan: node worker.js   (otomatis lewat shortcut Startup "LEBIHFIT Pekerja")
+const fs = require('fs'), path = require('path'), os = require('os'), http = require('http'), { spawn } = require('child_process');
+const NAS = process.env.NAS || 'http://192.168.1.12:4321';
+const KIT = path.resolve(__dirname, '..');
+const KERJA = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'lebihfit-kerja');
+const PY = process.env.PY || 'py', CLAUDE = process.env.CLAUDE || 'claude';
+const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const SUARA = process.env.SUARA || 'id-ID-ArdiNeural';
+fs.mkdirSync(KERJA, { recursive: true });
+const LOG = path.join(KERJA, 'worker.log');
+const log = (...a) => { const l = `[${new Date().toLocaleString('id-ID')}] ${a.join(' ')}`; console.log(l); try { fs.appendFileSync(LOG, l + '\n'); } catch {} };
+
+// satu pekerja saja per PC
+http.createServer((q, r) => r.end('lebihfit-worker')).on('error', () => { log('pekerja lain sudah jalan, keluar'); process.exit(0); }).listen(4399, '127.0.0.1', () => { log('pekerja nyala, NAS =', NAS); loop(); });
+
+function run(cmd, args, o = {}) {
+  return new Promise(res => {
+    const p = spawn(cmd, args, { windowsHide: true, cwd: o.cwd, env: { ...process.env, ...(o.env || {}) } });
+    let out = '', err = '';
+    if (o.input != null) { p.stdin.write(o.input); p.stdin.end(); }
+    p.stdout.on('data', d => out += d); p.stderr.on('data', d => err += d);
+    const to = o.timeout ? setTimeout(() => { p.kill(); err += '\n(timeout)'; }, o.timeout) : null;
+    p.on('close', code => { clearTimeout(to); res({ code, out, err }); });
+    p.on('error', e => { clearTimeout(to); res({ code: -1, out, err: String(e) }); });
+  });
+}
+const api = async (p, o) => { const r = await fetch(NAS + p, o); if (!r.ok) throw new Error(`${p} -> ${r.status}`); return r.json(); };
+async function unduh(url, ke) { const r = await fetch(NAS + url); if (!r.ok) throw new Error('gagal unduh ' + url); fs.writeFileSync(ke, Buffer.from(await r.arrayBuffer())); }
+const lapor = (id, status, tahap, x = {}) => api('/api/kerja', { method: 'POST', body: JSON.stringify({ id, status, tahap, ...x }) }).catch(e => log('lapor gagal', e.message));
+const durasi = async f => +(await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f])).out.trim() || 0;
+const enc = s => encodeURIComponent(s);
+
+async function loop() {
+  for (;;) {
+    try {
+      const { tugas } = await api('/api/kerja?nama=' + enc(os.hostname()));
+      if (tugas) await proses(tugas).catch(async e => { log('GAGAL', tugas.id, e.stack || e); await lapor(tugas.id, 'gagal', '', { pesan: String(e.message || e).slice(0, 400) }); });
+    } catch (e) { log('NAS nggak bisa dihubungi:', e.message); }
+    await new Promise(r => setTimeout(r, 30e3));
+  }
+}
+
+async function claude(dir, prompt, label) {
+  log('claude:', label);
+  const r = await run(CLAUDE, ['-p', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read', 'Write', 'Edit', 'Glob', 'Grep', '--output-format', 'text'],
+    { cwd: dir, input: prompt, timeout: 25 * 60e3 });
+  fs.writeFileSync(path.join(dir, `claude_${label}.log`), r.out + '\n---\n' + r.err);
+  if (r.code !== 0) throw new Error(`Claude gagal (${label}): ${(r.err || r.out).slice(-300)}`);
+  return r.out;
+}
+
+const LIBS = ['lib.js', 'char.js', 'bg.js', 'gym.js', 'common.js', 'run.js', 'icons.js', 'side.js', 'vidlib3.js', 'helpers3.js', 'main.js', 'thumbL.js'];
+function siapkanHalaman(dir) {
+  for (const f of LIBS) fs.copyFileSync(path.join(KIT, f), path.join(dir, f));
+  fs.copyFileSync(path.join(__dirname, 'aset.js'), path.join(dir, 'aset.js'));
+  // font
+  let html = fs.readFileSync(path.join(KIT, 'ls_v1.html'), 'utf8');
+  for (const m of html.matchAll(/url\((node_modules\/[^)]+)\)/g)) { const to = path.join(dir, m[1]); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(KIT, m[1]), to); }
+  const keys = JSON.parse(fs.readFileSync(path.join(dir, 'keys.json'), 'utf8'));
+  html = html.replace('words5.js', 'words.js').replace('vids5.js', 'vids.js')
+    .replace(/window\.KEYS=\[[^\]]*\]/, 'window.KEYS=' + JSON.stringify(keys))
+    .replace('<script src="helpers3.js"></script>', '<script src="helpers3.js"></script><script src="aset.js"></script>');
+  fs.writeFileSync(path.join(dir, 'page.html'), html);
+  fs.writeFileSync(path.join(dir, 'thumb.html'), html.replace('<script src="main.js"></script>', '<script src="main.js"></script><script src="thumbL.js"></script><script src="thumb.js"></script>'));
+}
+
+async function cekHalaman(dir, dur) {
+  const { chromium } = require(path.join(KIT, 'node_modules', 'playwright-core'));
+  const b = await chromium.launch({ executablePath: CHROME });
+  const salah = new Set();
+  try {
+    const p = await b.newPage({ viewport: { width: 1080, height: 1920 } });
+    p.on('pageerror', e => salah.add('ERROR JS: ' + e.message));
+    p.on('console', m => { const t = m.text(); if (/MISSING/.test(t)) salah.add('Kata tidak ketemu di narasi: ' + t); });
+    await p.goto(require('url').pathToFileURL(path.join(dir, 'page.html')).href); await p.evaluate(() => window.READY);
+    for (let t = 0; t < dur; t += 0.5) await p.evaluate(t => renderFrame(t), t).catch(e => salah.add(`ERROR di detik ${t}: ${e.message}`));
+    const p2 = await b.newPage({ viewport: { width: 1080, height: 1920 } });
+    p2.on('pageerror', e => salah.add('ERROR thumbnail: ' + e.message));
+    await p2.goto(require('url').pathToFileURL(path.join(dir, 'thumb.html')).href); await p2.evaluate(() => window.READY);
+    await p2.evaluate(() => renderThumbL('job')).catch(e => salah.add('ERROR thumbnail: ' + e.message));
+    await p2.screenshot({ path: path.join(dir, 'thumb.jpg'), type: 'jpeg', quality: 92 });
+    for (const t of [1, dur * 0.35, dur * 0.7, dur - 1]) { await p.evaluate(t => renderFrame(t), t); await p.screenshot({ path: path.join(dir, `cek_${Math.round(t)}.jpg`), type: 'jpeg', quality: 60 }); }
+  } finally { await b.close(); }
+  return [...salah];
+}
+
+async function proses(tg) {
+  const id = tg.id, dir = path.join(KERJA, id);
+  log('== tugas', id, tg.narasi && tg.narasi.url);
+  fs.rmSync(dir, { recursive: true, force: true });
+  for (const d of ['contoh', 'ref', 'output_sebelumnya', 'aset']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+  await lapor(id, 'proses', 'siapkan bahan');
+
+  // bahan
+  fs.copyFileSync(path.join(__dirname, 'PANDUAN.md'), path.join(dir, 'PANDUAN.md'));
+  for (const f of ['vids5.js', 'vids3.js', 'vids4.js']) fs.copyFileSync(path.join(KIT, f), path.join(dir, 'contoh', f));
+  const nar = tg.narasi; if (!nar || !nar.file) throw new Error('narasi nggak ada');
+  const src = path.join(dir, 'narasi_src' + path.extname(nar.file));
+  await unduh('/media/raw/' + enc(nar.file), src);
+  for (const a of tg.aset) await unduh('/media/raw/aset/' + enc(a.file), path.join(dir, 'aset', a.file));
+  const refs = [...tg.referensiJob, ...tg.referensiSemua.filter(r => !tg.referensiJob.some(x => x.file === r.file))];
+  for (const r of refs.filter(r => r.frames).slice(0, 6)) await unduh('/frames/' + enc(r.file), path.join(dir, 'ref', path.parse(r.file).name + '.jpg')).catch(() => {});
+  for (const o of tg.outputSebelumnya.filter(o => o.thumb).slice(-6)) await unduh('/media/output/' + enc(o.thumb), path.join(dir, 'output_sebelumnya', o.thumb)).catch(() => {});
+  const B = ['# Bahan video ' + id, '', '## Catatan user', tg.catatan || '(tidak ada)', '',
+    '## Narasi sumber (' + (nar.sumber === 'upload' ? 'upload user sendiri' : 'dari link: ' + nar.url) + ')', nar.info, nar.transkrip, '',
+    '## Referensi untuk kiriman ini', ...(tg.referensiJob.length ? tg.referensiJob.map(r => `### ${r.file}\n${r.info}\n${r.transkrip}`) : ['(tidak ada)']), '',
+    '## Referensi lain (gaya umum)', ...tg.referensiSemua.filter(r => !tg.referensiJob.some(x => x.file === r.file)).slice(0, 6).map(r => `### ${r.file}\n${r.info}\n${r.transkrip.slice(0, 1500)}`), '',
+    '## Aset dari user (file ada di folder aset/)', ...(tg.aset.length ? tg.aset.map(a => `- aset/${a.file} (${a.jenis}) — prompt: ${a.prompt || '(tanpa prompt)'}`) : ['(tidak ada)']), '',
+    '## Output sebelumnya', ...(tg.outputSebelumnya.length ? tg.outputSebelumnya.map(o => '- ' + o.file) : ['(belum ada)'])];
+  fs.writeFileSync(path.join(dir, 'bahan.md'), B.join('\n'));
+
+  // narasi: upload = suara asli; link = ditulis ulang + suara AI
+  const narasi = path.join(dir, 'narasi.mp3');
+  if (nar.sumber === 'upload') {
+    await lapor(id, 'proses', 'ambil suara asli');
+    const r = await run('ffmpeg', ['-v', 'error', '-y', '-i', src, '-vn', '-ac', '1', '-ar', '44100', '-b:a', '192k', narasi]);
+    if (r.code !== 0) throw new Error('gagal ambil audio: ' + r.err.slice(-200));
+  } else {
+    await lapor(id, 'proses', 'Claude nulis naskah');
+    await claude(dir, `Baca PANDUAN.md (bagian naskah.txt) dan bahan.md. Narasi sumber adalah video orang lain dari ${nar.url}. ` +
+      `Tulis file naskah.txt: naskah narasi @lebihfit yang ORISINAL berdasarkan topik/isi sumber itu (jangan menyalin kalimatnya), ikuti catatan user kalau ada. ` +
+      `Kalau sumbernya bukan topik fitness/kesehatan, cari sudut pandang fitness yang nyambung. Hanya tulis naskah.txt, jangan buat file lain.`, 'naskah');
+    if (!fs.existsSync(path.join(dir, 'naskah.txt'))) throw new Error('Claude nggak nulis naskah.txt');
+    await lapor(id, 'proses', 'bikin suara AI');
+    const r = await run(PY, ['-m', 'edge_tts', '--voice', SUARA, '--rate=+8%', '-f', path.join(dir, 'naskah.txt'), '--write-media', narasi]);
+    if (r.code !== 0) throw new Error('edge-tts gagal: ' + r.err.slice(-200));
+  }
+  const dur = await durasi(narasi);
+  if (!dur) throw new Error('narasi kosong');
+
+  // timestamp kata + gerak mulut
+  await lapor(id, 'proses', 'transkrip per kata');
+  const pr = await run(PY, [path.join(KIT, 'prep.py'), path.join(dir, 'words.js'), 'v1=' + narasi], { env: { WMODEL: process.env.WMODEL || 'small' }, timeout: 20 * 60e3 });
+  if (pr.code !== 0 || !fs.existsSync(path.join(dir, 'words.js'))) throw new Error('prep.py gagal: ' + pr.err.slice(-300));
+  const W = JSON.parse(fs.readFileSync(path.join(dir, 'words.js'), 'utf8').split('=', 2)[1].split(';window.ENV_ALL')[0]).v1;
+  fs.writeFileSync(path.join(dir, 'kata.txt'), `Durasi narasi: ${dur.toFixed(2)} detik\nFormat: detik_mulai kata\n` + W.map(w => `${w[0].toFixed(2)} ${w[2]}`).join('\n'));
+
+  // scene + thumbnail
+  await lapor(id, 'proses', 'Claude nyusun scene');
+  await claude(dir, `Bikin video @lebihfit. Baca PANDUAN.md sampai habis, lalu bahan.md, kata.txt (durasi ${dur.toFixed(1)} detik), minimal satu contoh di contoh/ (mulai dari contoh/vids5.js), ` +
+    `dan lihat gambar di ref/ dan output_sebelumnya/ untuk gaya. Lalu tulis 4 file di folder ini: vids.js, keys.json, thumb.js, meta.json sesuai PANDUAN. ` +
+    `Ikuti prompt tiap aset di bahan.md. Jangan ubah file lain. Akhiri dengan ringkasan 2 kalimat.`, 'scene');
+  for (const f of ['vids.js', 'keys.json', 'thumb.js', 'meta.json']) if (!fs.existsSync(path.join(dir, f))) throw new Error('Claude nggak nulis ' + f);
+  let salah = [];
+  for (let coba = 0; coba < 3; coba++) {
+    siapkanHalaman(dir);
+    salah = await cekHalaman(dir, dur);
+    if (!salah.length) break;
+    log('perbaikan', coba + 1, salah.join(' | '));
+    if (coba === 2) break;
+    await lapor(id, 'proses', 'Claude benerin error');
+    await claude(dir, `Video sudah dites dan ada masalah:\n- ${salah.slice(0, 20).join('\n- ')}\n\nPerbaiki vids.js / thumb.js / keys.json (cek kata di kata.txt, API di PANDUAN.md). Jangan ubah file lain.`, 'fix' + (coba + 1));
+  }
+  if (salah.some(s => /ERROR/.test(s))) throw new Error('masih error: ' + salah.join(' | ').slice(0, 300));
+
+  // render
+  await lapor(id, 'proses', 'render video');
+  const frames = path.join(dir, 'frames'); fs.mkdirSync(frames, { recursive: true });
+  const rr = await run('node', [path.join(KIT, 'render.js')], { env: { PAGE: path.join(dir, 'page.html'), DUR: String(dur), OUT: frames, RW: process.env.RW || '6' }, timeout: 90 * 60e3 });
+  if (rr.code !== 0) throw new Error('render gagal: ' + (rr.err || rr.out).slice(-300));
+  const meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
+  const slug = String(meta.slug || 'video').toLowerCase().replace(/[^a-z0-9_]+/g, '_').slice(0, 50);
+  const nama = new Date().toISOString().slice(0, 10).replace(/-/g, '') + '_lebihfit_' + slug;
+  const mp4 = path.join(dir, nama + '.mp4');
+  const musik = meta.musik && meta.musik.file && fs.existsSync(path.join(dir, meta.musik.file)) ? path.join(dir, meta.musik.file) : null;
+  const fa = ['-v', 'error', '-y', '-framerate', '60', '-i', path.join(frames, '%05d.jpg'), '-i', narasi, ...(musik ? ['-stream_loop', '-1', '-i', musik] : [])];
+  const fb = musik ? ['-filter_complex', `[2:a]volume=${+meta.musik.volume || 0.12}[m];[1:a][m]amix=inputs=2:duration=first:dropout_transition=0[a]`, '-map', '0:v', '-map', '[a]'] : ['-map', '0:v', '-map', '1:a'];
+  const er = await run('ffmpeg', [...fa, ...fb, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', mp4]);
+  if (er.code !== 0) throw new Error('encode gagal: ' + er.err.slice(-300));
+
+  // upload ke output NAS + simpan resep scene
+  await lapor(id, 'proses', 'upload ke output');
+  for (const [f, n] of [[mp4, nama + '.mp4'], [path.join(dir, 'thumb.jpg'), nama + '.jpg']]) {
+    const r = await fetch(`${NAS}/api/upload?ke=output&nama=${enc(n)}`, { method: 'POST', body: fs.readFileSync(f) });
+    if (!r.ok) throw new Error('upload gagal ' + n);
+  }
+  const resep = path.join(KIT, 'hasil', nama); fs.mkdirSync(resep, { recursive: true });
+  for (const f of ['vids.js', 'keys.json', 'thumb.js', 'meta.json', 'naskah.txt', 'words.js', 'bahan.md']) if (fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(dir, f), path.join(resep, f));
+  fs.rmSync(frames, { recursive: true, force: true });
+  await lapor(id, 'siap', 'selesai', { hasil: nama, pesan: meta.judul || '' });
+  log('== selesai', id, '->', nama);
+}

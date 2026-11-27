@@ -83,7 +83,9 @@ function processJob(job) {
       if (it.upload) { it.file = it.upload; await analisa(it, path.join(ROOT, DIRS[it.folder])); } else await download(job, it);
       if (it.status === 'siap' && it.kode) fs.appendFileSync(ARSIP, it.kode + '\n');
     }
-    job.status = job.items.every(i => i.status === 'siap') ? 'siap' : 'sebagian gagal'; save(); tulisBrief(job);
+    job.status = job.items.every(i => i.status === 'siap') ? 'siap' : 'sebagian gagal';
+    if (job.video) { const nar = job.items.find(i => i.folder === 'raw'); job.video = nar && nar.status === 'siap' ? { status: 'antri' } : { status: 'gagal', pesan: 'narasi gagal didownload/dibaca' }; }
+    save(); tulisBrief(job);
   }).catch(e => console.log('job error', e));
 }
 
@@ -164,6 +166,25 @@ function tulisBrief(job) {
   if (!(job.aset || []).length) L.push('-');
   try { fs.writeFileSync(path.join(BRIEF, job.id + '.md'), L.join('\n') + '\n'); } catch (e) { console.log('brief gagal', e.message); }
 }
+let pekerja = { terakhir: 0, nama: '' };
+function bacaAnalisis(file) {
+  const an = path.join(ANA, path.parse(file).name), r = { file, transkrip: '', info: '', frames: fs.existsSync(path.join(an, 'frames.jpg')) };
+  try { r.transkrip = fs.readFileSync(path.join(an, 'transkrip.txt'), 'utf8'); } catch {}
+  try { r.info = fs.readFileSync(path.join(an, 'info.txt'), 'utf8'); } catch {}
+  return r;
+}
+function bahan(job) {
+  const nar = job.items.find(i => i.folder === 'raw');
+  const refDir = path.join(ROOT, 'referensi'), outDir = path.join(ROOT, 'output');
+  return {
+    id: job.id, catatan: job.catatan, dibuat: job.dibuat,
+    narasi: nar ? { ...bacaAnalisis(nar.file), sumber: nar.upload ? 'upload' : 'link', url: nar.url, audio: AUDIO.test(nar.file) } : null,
+    referensiJob: job.items.filter(i => i.folder === 'referensi' && i.file).map(i => bacaAnalisis(i.file)),
+    referensiSemua: fs.readdirSync(refDir).filter(MEDIA).slice(-12).map(bacaAnalisis),
+    aset: (job.aset || []).map(a => ({ ...a, jenis: IMG.test(a.file) ? 'gambar' : AUDIO.test(a.file) ? 'audio' : VIDEO.test(a.file) ? 'video' : 'file' })),
+    outputSebelumnya: fs.readdirSync(outDir).filter(f => VIDEO.test(f)).map(f => ({ file: f, thumb: fs.existsSync(path.join(outDir, path.parse(f).name + '.jpg')) ? path.parse(f).name + '.jpg' : null })),
+  };
+}
 const namaAman = n => String(n || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+/, '').slice(-80) || 'file';
 
 function sendFile(req, res, file, type) {
@@ -202,15 +223,39 @@ http.createServer((req, res) => {
     }); return;
   }
   if (u.pathname === '/api/upload' && req.method === 'POST') {          // body = isi file mentah; ?ke=aset|raw&nama=...
-    const ke = u.searchParams.get('ke') === 'aset' ? ASET : path.join(ROOT, 'raw');
+    const kk = u.searchParams.get('ke'), ke = kk === 'aset' ? ASET : kk === 'output' ? path.join(ROOT, 'output') : path.join(ROOT, 'raw');
     const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
-    const nama = stamp + '_' + namaAman(u.searchParams.get('nama')), tujuan = path.join(ke, nama);
+    const nama = (kk === 'output' ? '' : stamp + '_') + namaAman(u.searchParams.get('nama')), tujuan = path.join(ke, nama);
     const w = fs.createWriteStream(tujuan); let n = 0, putus = false;
     req.on('data', d => { n += d.length; if (n > 4e9 && !putus) { putus = true; req.destroy(); w.destroy(); fs.rm(tujuan, () => {}); } });
     req.pipe(w);
     w.on('finish', () => { if (!putus) { bukaIzin(ke); json({ file: nama, size: n }); } });
     w.on('error', e => json({ error: e.message }, 500));
     return;
+  }
+  if (u.pathname === '/api/kerja' && req.method === 'GET') {          // pekerja PC minta tugas berikutnya
+    pekerja = { terakhir: Date.now(), nama: u.searchParams.get('nama') || 'PC' };
+    for (const j of jobs) if (j.video && j.video.status === 'proses' && Date.now() - (j.video.mulai || 0) > 3 * 3600e3) j.video = { status: 'antri', pesan: 'diulang (pekerja lama nggak lapor)' };
+    const j = jobs.find(j => j.video && j.video.status === 'antri');
+    if (!j) return json({ tugas: null });
+    j.video = { status: 'proses', tahap: 'mulai', mulai: Date.now() }; save();
+    return json({ tugas: bahan(j) });
+  }
+  if (u.pathname === '/api/kerja' && req.method === 'POST') {         // pekerja lapor progres / hasil
+    let b = ''; req.on('data', d => b += d); req.on('end', () => {
+      let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
+      const j = jobs.find(j => j.id === d.id); if (!j || !j.video) return json({ error: 'job nggak ada' }, 404);
+      j.video = { ...j.video, status: d.status || j.video.status, tahap: d.tahap || '', pesan: d.pesan || '', hasil: d.hasil || j.video.hasil };
+      pekerja.terakhir = Date.now(); save(); json({ ok: 1 });
+    }); return;
+  }
+  if (u.pathname === '/api/pekerja') return json({ ...pekerja, online: Date.now() - pekerja.terakhir < 90e3 });
+  if (u.pathname === '/api/ulang' && req.method === 'POST') {          // ulang bikin video satu job
+    let b = ''; req.on('data', d => b += d); req.on('end', () => {
+      let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
+      const j = jobs.find(j => j.id === d.id); if (!j || !j.video) return json({ error: 'job nggak ada' }, 404);
+      j.video = { status: 'antri', pesan: 'diulang manual' }; save(); json({ ok: 1 });
+    }); return;
   }
   if (u.pathname === '/api/aset' && req.method === 'POST') {          // ubah prompt / hapus aset
     let b = ''; req.on('data', d => b += d); req.on('end', () => {
@@ -232,7 +277,7 @@ http.createServer((req, res) => {
       for (const a of aset) fs.writeFileSync(path.join(ASET, a.file + '.prompt.txt'), a.prompt);
       if (refs.some(r => !isUrl(r))) return json({ error: 'Ada link referensi yang bukan link valid.' }, 400);
       const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
-        aset, items: [up ? { folder: 'raw', url: 'upload: ' + up, upload: up, status: 'antri' } : { folder: 'raw', url: raw, status: 'antri' }, ...refs.map(r => ({ folder: 'referensi', url: r, status: 'antri' }))] };
+        video: { status: 'menunggu bahan' }, aset, items: [up ? { folder: 'raw', url: 'upload: ' + up, upload: up, status: 'antri' } : { folder: 'raw', url: raw, status: 'antri' }, ...refs.map(r => ({ folder: 'referensi', url: r, status: 'antri' }))] };
       jobs.push(job); save(); tulisBrief(job); processJob(job); json(job);
     }); return;
   }
