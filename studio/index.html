@@ -37,7 +37,20 @@ h2{font-size:20px;margin:28px 0 16px}
 .back{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;cursor:pointer;margin:22px 0 4px;font:inherit}
 .list{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
 .vid{overflow:hidden}.vid video{width:100%;aspect-ratio:9/16;background:#111;display:block;border-bottom:3px solid var(--ink)}
-.vid .n{padding:8px 10px;font-size:12px;word-break:break-all}
+.vid .n{padding:10px 10px 8px}
+.vid .t{font-weight:800;font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-transform:capitalize}
+.vid .m{color:var(--mut);font-size:12px;margin-top:2px}
+.vid audio{width:100%;display:block;border-bottom:3px solid var(--ink)}
+.aud{aspect-ratio:9/16;background:var(--pu);display:grid;place-items:center;font-size:60px;border-bottom:3px solid var(--ink)}
+.aksi{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.mini{display:inline-grid;place-items:center;min-width:34px;height:32px;padding:0 9px;font:700 13px "Segoe UI",sans-serif;cursor:pointer;text-decoration:none;color:var(--ink);box-shadow:2px 3px 0 var(--ink);border-width:2px;border-radius:9px}
+.mini:active{transform:translate(2px,3px);box-shadow:0 0 0 var(--ink)}
+.mini.kuning{background:var(--yl);flex:1}.mini.merah{background:#ffe3ea}
+.jh{display:flex;align-items:center;gap:8px}.jt{font-weight:800;font-size:14px}
+.jv{margin-top:8px;font-size:14px}.jv a{color:var(--ink)}
+.jc{margin-top:6px;font-size:14px}
+.ji{margin-top:8px}.ji .pill{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+.cards>.card:last-child:nth-child(odd){grid-column:span 2}
 .vid details{padding:0 10px 10px;font-size:12px}.vid pre{white-space:pre-wrap;max-height:180px;overflow:auto;background:#f3efe6;padding:6px;border-radius:6px;font-size:11px}
 .job{padding:12px;margin-bottom:12px}
 .pill{display:inline-block;padding:0 9px;border-radius:99px;border:2px solid var(--ink);font-size:12px;font-weight:800;margin:3px 6px 3px 0}
@@ -75,8 +88,8 @@ h2{font-size:20px;margin:28px 0 16px}
    <div class="seg" id="seg">
     <span class="lbl">Narasi dari</span>
     <button type="button" class="b on" data-m="link">🔗 Link</button>
-    <button type="button" class="b" data-m="video">🎬 Upload video</button>
-    <button type="button" class="b" data-m="audio">🎙 Upload audio</button>
+    <button type="button" class="b" data-m="video">🎬 Video</button>
+    <button type="button" class="b" data-m="audio">🎙 Audio</button>
    </div>
    <label class="b inp drop" id="pick" style="display:none"><b>↑</b><span id="pickname" style="flex:1;color:var(--mut)">Pilih file narasi...</span><input type="file" id="fnar" hidden></label>
    <div class="row" id="linkrow">
@@ -182,6 +195,30 @@ async function load(){
  catch{$('#msg').className='msg err';$('#msg').textContent='Server mati. Buka lewat shortcut LEBIHFIT Studio.';}}
 const busy=()=>jobs.some(j=>j.items.some(i=>/antri|download|analisis/.test(i.status))||(j.video&&/antri|proses|menunggu/.test(j.video.status)));
 async function ulang(id){await fetch('/api/ulang',{method:'POST',body:JSON.stringify({id})});load();}
+// ---- tampilan kartu file & job ----
+const rapiNama=n=>{const m=/^(\d{8})_?(.*)\.[^.]+$/.exec(n);let s=(m?m[2]:n.replace(/\.[^.]+$/,'')).replace(/^\d{6}_/,'').replace(/^lebihfit_/,'').replace(/_/g,' ').trim();return s||n;};
+const tgl=ms=>new Date(ms).toLocaleDateString('id-ID',{day:'numeric',month:'short'})+' '+new Date(ms).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+const sumber=u=>{if(!u)return'';if(/^upload: /.test(u))return'📤 upload';try{const x=new URL(u);const k=x.hostname.replace('www.','').split('.')[0];const h=(/@[^/]+/.exec(x.pathname)||[''])[0];return({tiktok:'TikTok',instagram:'Instagram',youtube:'YouTube',youtu:'YouTube'}[k]||k)+(h?' '+h:'');}catch{return u.length>40?u.slice(0,40)+'…':u;}};
+function kartu(v){const src='/media/'+cur+'/'+encodeURIComponent(v.name),th=v.thumb?'/media/'+cur+'/'+encodeURIComponent(v.thumb):'';
+ const media=v.audio?'<div class="aud">🎙</div><audio src="'+src+'" controls preload="none"></audio>':'<video src="'+src+'" '+(th?'poster="'+th+'"':'')+' controls preload="metadata"></video>';
+ return '<div class="b vid">'+media+'<div class="n"><div class="t" title="'+esc(v.name)+'">'+esc(rapiNama(v.name))+'</div><div class="m">'+tgl(v.mtime)+' · '+(v.size/1048576).toFixed(1)+' MB'+(v.audio?' · audio':'')+'</div>'+
+ '<div class="aksi"><a class="b mini" href="'+src+'" download title="Unduh">⬇</a>'+(th?'<a class="b mini" href="'+th+'" target="_blank" title="Thumbnail">🖼</a>':'')+
+ (cur!=='output'?'<span class="b mini kuning" onclick="bikin(\''+cur+'\',\''+esc(v.name)+'\')" title="Bikin video dari ini">🎬 Bikin</span>':'')+
+ '<span class="b mini merah" onclick="hapus(\''+cur+'\',\''+esc(v.name)+'\')" title="Hapus">🗑</span></div></div>'+
+ (v.transkrip||v.frames?'<details><summary>Hasil baca</summary>'+(v.frames?'<img src="/frames/'+encodeURIComponent(v.name)+'" style="width:100%;margin:6px 0">':'')+'<pre>'+esc(v.transkrip)+'</pre></details>':'')+'</div>';}
+function kartuJob(j){const st=s=>s==='siap'?'siap':/gagal/.test(s)?'gagal':'download';const v=j.video;
+ let o='<div class="b job"><div class="jh"><span class="pill s-'+st(j.status)+'">'+esc(j.status)+'</span><span class="jt">'+tgl(Date.parse(j.dibuat))+'</span><span style="flex:1"></span>'+
+  (v&&/siap|gagal/.test(v.status)?'<span class="b mini" onclick="ulang(\''+j.id+'\')" title="Bikin ulang video">↻</span>':'')+
+  (!/jalan/.test(j.status)&&!(v&&/proses/.test(v.status))?'<span class="b mini merah" onclick="hapusJob(\''+j.id+'\')" title="Hapus dari antrian">🗑</span>':'')+'</div>';
+ if(v){o+='<div class="jv"><span class="pill s-'+st(v.status)+'">🎬 '+esc(v.status)+(v.status==='proses'&&v.tahap?' · '+esc(v.tahap):'')+'</span>'+
+  (v.hasil?' <a href="/media/output/'+encodeURIComponent(v.hasil)+'.mp4" target="_blank"><b>'+esc(v.pesan||rapiNama(v.hasil+'.mp4'))+'</b></a>':'')+'</div>';
+  if(v.status==='antri'&&!PK.online)o+='<div class="url">nunggu pekerja PC nyala</div>';
+  if(v.pesan&&!v.hasil)o+='<div class="'+(v.status==='gagal'?'err':'url')+'" style="font-size:12px">'+esc(v.pesan)+'</div>';}
+ if(j.catatan)o+='<div class="jc">📝 '+esc(j.catatan)+'</div>';
+ o+='<div class="ji">'+j.items.map(i=>'<span class="pill s-'+st(i.status)+'" title="'+esc(i.url)+'">'+i.folder+' · '+esc(sumber(i.url))+'</span>'+(i.error?'<div class="err" style="font-size:12px">'+esc(i.error.slice(-200))+'</div>':'')).join(' ')+'</div>';
+ return o+'</div>';}
+async function hapus(folder,file){if(!confirm('Hapus '+file+'?\nVideo, thumbnail, dan hasil bacanya ikut kehapus.'))return;const r=await fetch('/api/hapus',{method:'POST',body:JSON.stringify({folder,file})});const j=await r.json();if(!r.ok)return alert(j.error||'gagal');load();}
+async function hapusJob(id){if(!confirm('Hapus kiriman ini dari antrian? (file di folder nggak ikut kehapus)'))return;await fetch('/api/hapusjob',{method:'POST',body:JSON.stringify({id})});load();}
 function q(){return $('#q').classList.contains('on')?$('#q').value.trim().toLowerCase():'';}
 function render(){
  const run=jobs.filter(j=>j.items.some(i=>/antri|download|analisis/.test(i.status))).length;
@@ -190,7 +227,7 @@ function render(){
   return `<button class="b card" style="--c:${c}" onclick="show('${k==='antrian'||k==='pantau'?k:'folder'}','${k}')"><span class="tab"></span><div class="ic">${IC[k]}</div><div class="cnt">${cnt}</div><div class="nm">${n}${isNew?'<span class="new">BARU</span>':''}</div></button>`;}).join('');
  if(view==='folder'){const s=q();const L=(files[cur]||[]).filter(v=>!s||v.name.toLowerCase().includes(s)||v.transkrip.toLowerCase().includes(s));
   $('#ft').textContent=FOLD.find(x=>x[0]===cur)[1]+` (${L.length})`;
-  $('#list').h=L.length?L.map(v=>`<div class="b vid">${v.audio?`<div style="aspect-ratio:9/16;background:var(--pu);display:grid;place-items:center;font-size:60px;border-bottom:3px solid var(--ink)">🎙</div><audio src="/media/${cur}/${encodeURIComponent(v.name)}" controls preload="none" style="width:100%"></audio>`:`<video src="/media/${cur}/${encodeURIComponent(v.name)}" ${v.thumb?`poster="/media/${cur}/${encodeURIComponent(v.thumb)}"`:''} controls preload="metadata"></video>`}<div class="n">${esc(v.name)}<br><span style="color:var(--mut)">${(v.size/1048576).toFixed(1)} MB${v.audio?' · audio':v.thumb?` · <a href="/media/${cur}/${encodeURIComponent(v.thumb)}" target="_blank">🖼 thumbnail</a>`:' · tanpa thumbnail'}</span></div>${cur!=='output'?`<div style="padding:0 10px 10px"><span class="b chip" style="display:block;text-align:center;background:var(--yl)" onclick="bikin('${cur}','${esc(v.name)}')">🎬 Bikin video</span></div>`:''}${v.transkrip||v.frames?`<details><summary>Hasil baca</summary>${v.frames?`<img src="/frames/${encodeURIComponent(v.name)}" style="width:100%;margin:6px 0">`:''}<pre>${esc(v.transkrip)}</pre></details>`:''}</div>`).join(''):'<div class="empty">Masih kosong.</div>';
+  $('#list').h=L.length?L.map(kartu).join(''):'<div class="empty">Masih kosong.</div>';
   $('#asetv').h=cur!=='raw'?'':`<h2>Aset (${(files.aset||[]).length})</h2>`+((files.aset||[]).length?(files.aset).map(a=>{const src='/media/raw/aset/'+encodeURIComponent(a.name);const pv=a.jenis==='gambar'?`<img src="${src}">`:a.jenis==='video'?`<video src="${src}" muted preload="metadata"></video>`:a.jenis==='audio'?'🎵':'📄';
    return `<div class="b aset"><a class="pv" href="${src}" target="_blank">${pv}</a><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="font-size:12px;display:flex;justify-content:space-between"><b>${esc(a.name)}</b><span class="x" onclick="asetAksi('${esc(a.name)}',null,1)">✕</span></div><textarea placeholder="Prompt buat aset ini" onchange="asetAksi('${esc(a.name)}',this.value)">${esc(a.prompt)}</textarea></div></div>`;}).join(''):'<div class="empty">Belum ada aset. Tambah lewat tombol + Aset di halaman depan.</div>');}
  if(view==='pantau'){
@@ -198,7 +235,7 @@ function render(){
    :'<span class="pill s-gagal">cookies belum ada</span> Export pakai ekstensi <b>Get cookies.txt LOCALLY</b> di instagram.com, simpan ke <code>00_LEBIHFIT\\_kit\\.cookies\\</code>';
   $('#pl').h=P.akun.length?P.akun.map(a=>`<div class="b job" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>@${esc(a.nama)}</b> ${a.status?`<span class="pill s-${a.status==='ok'?'siap':a.status==='cek'?'download':'gagal'}">${a.status==='cek'?'lagi cek':a.status}</span>`:''}<div class="url">dicek ${ago(a.terakhir)}${a.total!=null?` · ${a.total} reels`:''}${a.pesan?` · ${esc(a.pesan)}`:''}</div></div><span class="b chip" onclick="if(confirm('Berhenti pantau @${esc(a.nama)}?'))pantau('hapus','${esc(a.nama)}')">✕</span></div>`).join(''):'<div class="empty">Belum ada akun.</div>';
   $('#pi').h=[1,3,6,12,24].map(h=>`<option value="${h}" ${h==P.intervalJam?'selected':''}>${h} jam</option>`).join('');}
- if(view==='antrian'){$('#jobs').h=jobs.length?jobs.map(j=>`<div class="b job"><b>${new Date(j.dibuat).toLocaleString('id-ID')}</b> <span class="pill s-${j.status.split(' ').pop()}">${esc(j.status)}</span>${j.catatan?`<div style="margin:4px 0">📝 ${esc(j.catatan)}</div>`:''}${j.video?`<div style="margin:6px 0"><span class="pill s-${j.video.status==='siap'?'siap':j.video.status==='gagal'?'gagal':'download'}">🎬 video: ${esc(j.video.status)}${j.video.tahap&&j.video.status==='proses'?' · '+esc(j.video.tahap):''}</span>${j.video.hasil?` <a href="/media/output/${encodeURIComponent(j.video.hasil)}.mp4" target="_blank">▶ ${esc(j.video.hasil)}</a>`:''}${j.video.status==='antri'&&!PK.online?'<div class="url">nunggu pekerja PC nyala</div>':''}${j.video.pesan?`<div class="${j.video.status==='gagal'?'err':'url'}" style="font-size:12px">${esc(j.video.pesan)}</div>`:''}${/siap|gagal/.test(j.video.status)?` <span class="b chip" style="font-size:12px" onclick="ulang('${j.id}')">↻ bikin ulang</span>`:''}</div>`:''}${j.items.map(i=>`<div><span class="pill s-${i.status}">${i.folder}: ${i.status}</span><span class="url">${esc(i.url)}</span>${i.error?`<div class="err" style="font-size:12px">${esc(i.error)}</div>`:''}</div>`).join('')}</div>`).join(''):'<div class="empty">Belum ada.</div>';}
+ if(view==='antrian'){$('#jobs').h=jobs.length?jobs.map(kartuJob).join(''):'<div class="empty">Belum ada.</div>';}
 }
 load();setInterval(()=>{if(busy())load();},3000);
 </script>

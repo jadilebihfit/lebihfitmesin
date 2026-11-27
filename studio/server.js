@@ -280,6 +280,31 @@ http.createServer((req, res) => {
       jobs.push(job); save(); tulisBrief(job); processJob(job); json(job);
     }); return;
   }
+  if (u.pathname === '/api/hapus' && req.method === 'POST') {          // hapus file + thumbnail + hasil baca
+    let b = ''; req.on('data', d => b += d); req.on('end', () => {
+      let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
+      if (!DIRS[d.folder]) return json({ error: 'folder salah' }, 400);
+      const dir = path.join(ROOT, DIRS[d.folder]), f = safeJoin(dir, path.basename(String(d.file || '')));
+      if (!f || !MEDIA(f) || !fs.existsSync(f)) return json({ error: 'File nggak ketemu' }, 404);
+      if (jobs.some(j => j.items.some(i => i.file === path.basename(f) && /download|analisis/.test(i.status)) || (j.video && j.video.status === 'proses' && j.items.some(i => i.file === path.basename(f)))))
+        return json({ error: 'File ini lagi diproses, tunggu selesai dulu.' }, 409);
+      const base = path.parse(f).name;
+      fs.rmSync(f, { force: true });
+      for (const e of ['.jpg', '.png', '.webp']) fs.rmSync(path.join(dir, base + e), { force: true });
+      fs.rmSync(path.join(ANA, base), { recursive: true, force: true });
+      json({ ok: 1 });
+    }); return;
+  }
+  if (u.pathname === '/api/hapusjob' && req.method === 'POST') {       // hapus kiriman dari antrian (file tetap)
+    let b = ''; req.on('data', d => b += d); req.on('end', () => {
+      let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
+      const j = jobs.find(j => j.id === d.id);
+      if (!j) return json({ error: 'job nggak ada' }, 404);
+      if (j.status === 'jalan' || (j.video && j.video.status === 'proses')) return json({ error: 'lagi diproses' }, 409);
+      jobs = jobs.filter(x => x !== j); save(); try { fs.rmSync(path.join(BRIEF, j.id + '.md'), { force: true }); } catch {}
+      json({ ok: 1 });
+    }); return;
+  }
   if (u.pathname === '/api/aset' && req.method === 'POST') {          // ubah prompt / hapus aset
     let b = ''; req.on('data', d => b += d); req.on('end', () => {
       let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
