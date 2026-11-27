@@ -36,7 +36,7 @@ async function download(job, item) {
   const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
   const before = new Set(fs.readdirSync(dir));
   const r = await run(PY, ['-m', 'yt_dlp', '--no-playlist', '--restrict-filenames',
-    '-S', 'res:1080,ext:mp4:m4a', '--merge-output-format', 'mp4', '--match-filter', 'duration<=900',
+    '-S', 'res:1080,ext:mp4:m4a', '--merge-output-format', 'mp4', '--match-filter', 'duration<=900', '--match-filter', '!duration',
     '-o', path.join(dir, `${stamp}_%(extractor_key)s_%(id)s.%(ext)s`),
     '-o', 'infojson:' + path.join(ANA, '%(extractor_key)s_%(id)s'), '--write-info-json',
     '--write-thumbnail', '--convert-thumbnails', 'jpg',
