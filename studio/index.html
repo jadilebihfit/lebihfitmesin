@@ -44,6 +44,18 @@ h2{font-size:20px;margin:28px 0 16px}
 .s-siap{background:var(--gr);color:#fff}.s-gagal{background:var(--pk);color:#fff}.s-download,.s-analisis,.s-antri,.s-jalan{background:var(--yl)}
 .url{word-break:break-all;color:var(--mut);font-size:12px}
 .empty{color:var(--mut);padding:10px 0}
+.seg{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.seg .lbl{font-size:13px;color:var(--mut);margin-right:2px}
+.seg button{padding:6px 12px;font:700 13px "Segoe UI",sans-serif;cursor:pointer;box-shadow:2px 3px 0 var(--ink);border-width:2px}
+.seg button.on{background:var(--yl)}
+.drop{height:62px;cursor:pointer;margin-bottom:0}
+.aset{display:flex;gap:12px;padding:10px;margin-top:12px;align-items:flex-start}
+.aset .pv{width:72px;height:72px;flex:none;border:2px solid var(--ink);border-radius:8px;overflow:hidden;background:#eee;display:grid;place-items:center;font-size:26px}
+.aset .pv img,.aset .pv video{width:100%;height:100%;object-fit:cover}
+.aset textarea{flex:1;min-height:72px;border:2px solid var(--ink);border-radius:8px;padding:8px;font:600 13px "Segoe UI",sans-serif;resize:vertical}
+.aset .x{cursor:pointer;font-weight:800;padding:2px 6px}
+.kirim{margin-top:14px;width:100%;height:56px;background:var(--yl);font:900 18px "Segoe UI",sans-serif;cursor:pointer}
+.bar{height:8px;border:2px solid var(--ink);border-radius:99px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gr);width:0}
 .search{display:none;margin-top:16px;height:50px;padding:0 14px;width:100%;font:600 15px "Segoe UI",sans-serif}.search.on{display:block}
 @media(max-width:600px){.phone{margin:0;border-radius:0;border-width:0;box-shadow:none;padding:20px 16px;min-height:100vh}h1{font-size:36px}.cards{gap:24px 12px}.card .cnt{left:86px}.card .ic{width:54px;height:54px}}
 </style></head><body>
@@ -60,7 +72,14 @@ h2{font-size:20px;margin:28px 0 16px}
  <section id="v-home" class="view on">
   <h1>Kirim link.<br>Jadi video.</h1>
   <form id="f">
-   <div class="row">
+   <div class="seg" id="seg">
+    <span class="lbl">Narasi dari</span>
+    <button type="button" class="b on" data-m="link">🔗 Link</button>
+    <button type="button" class="b" data-m="video">🎬 Upload video</button>
+    <button type="button" class="b" data-m="audio">🎙 Upload audio</button>
+   </div>
+   <label class="b inp drop" id="pick" style="display:none"><b>↑</b><span id="pickname" style="flex:1;color:var(--mut)">Pilih file narasi...</span><input type="file" id="fnar" hidden></label>
+   <div class="row" id="linkrow">
     <label class="b inp"><b>#</b><input name="link" placeholder="Tempel link TikTok / IG / Shorts" autocomplete="off">
      <span class="paste" title="Tempel dari clipboard" onclick="paste()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linejoin="round"><rect x="8" y="3" width="11" height="14" rx="2"/><path d="M5 7v12a2 2 0 0 0 2 2h9"/></svg></span></label>
     <button class="b plus" title="Download & analisis">+</button>
@@ -68,11 +87,14 @@ h2{font-size:20px;margin:28px 0 16px}
    <div class="more">
     <span class="b chip" id="c-ref" onclick="tog('ref')">+ Link referensi (opsional)</span>
     <span class="b chip" id="c-cat" onclick="tog('cat')">+ Catatan buat Claude</span>
+    <label class="b chip">+ Aset (gambar / video / audio)<input type="file" id="fas" multiple hidden></label>
    </div>
    <div class="extra">
     <textarea class="b" id="x-ref" name="referensi" style="display:none" placeholder="Link referensi, boleh lebih dari satu (pisah spasi / baris baru). Kosongin kalau nggak ada."></textarea>
     <textarea class="b" id="x-cat" name="catatan" style="display:none" placeholder="Mau dibikin kayak apa? Contoh: versi Bangfit, 30 detik, gaya kayak referensi."></textarea>
    </div>
+   <div id="asetlist"></div>
+   <button class="b kirim" id="kirim" style="display:none">Kirim</button>
    <div id="msg" class="msg"></div>
   </form>
   <h2>Folder Gue</h2>
@@ -83,6 +105,7 @@ h2{font-size:20px;margin:28px 0 16px}
   <button class="b back" onclick="show('home')">← Kembali</button>
   <h2 id="ft" style="margin-top:14px"></h2>
   <div class="list" id="list"></div>
+  <div id="asetv"></div>
  </section>
 
  <section id="v-pantau" class="view">
@@ -116,19 +139,40 @@ const IC={
  output:'<svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
  antrian:'<svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'};
 IC.pantau='<svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="#111"/></svg>';
-const FOLD=[['raw','Raw','var(--gy)','dari link TT / IG / Shorts'],['referensi','Referensi','var(--sand)','gaya yang mau ditiru'],['output','Output','var(--gr)','hasil edit'],['antrian','Antrian','var(--pu)','status download'],['pantau','Pantau IG','var(--pk)','reels baru otomatis']];
+const FOLD=[['raw','Raw','var(--gy)','narasi + aset'],['referensi','Referensi','var(--sand)','gaya yang mau ditiru'],['output','Output','var(--gr)','hasil edit'],['antrian','Antrian','var(--pu)','status download'],['pantau','Pantau IG','var(--pk)','reels baru otomatis']];
 let P={akun:[],intervalJam:6,cookies:false};
 async function pantau(aksi,nama,jam){try{const r=await fetch('/api/pantau',{method:'POST',body:JSON.stringify({aksi,nama,jam})});const j=await r.json();if(!r.ok)return alert(j.error);P=j;if(aksi==='tambah')$('#pn').value='';render();if(aksi==='cek')setTimeout(load,1500);}catch{}}
 const ago=s=>{if(!s)return'belum pernah';const m=Math.round((Date.now()-Date.parse(s))/6e4);return m<1?'barusan':m<60?m+' menit lalu':Math.round(m/60)+' jam lalu';};
 function tog(k){const x=$('#x-'+k),c=$('#c-'+k),on=x.style.display==='none';x.style.display=on?'block':'none';c.classList.toggle('on',on);if(on)x.focus();}
 async function paste(){try{$('[name=link]').value=(await navigator.clipboard.readText()).trim();}catch{$('[name=link]').focus();}}
 function show(v,f){view=v;if(f)cur=f;document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+(v==='folder'?'folder':v)));render();scrollTo(0,0);}
+// ---- sumber narasi: link / upload video / upload audio ----
+let mode='link',ASETS=[];
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));
+ const up=mode!=='link';$('#linkrow').style.display=up?'none':'flex';$('#pick').style.display=up?'flex':'none';$('#kirim').style.display=up?'block':'none';
+ $('#fnar').accept=mode==='video'?'video/*':'audio/*';$('#fnar').value='';$('#pickname').textContent=mode==='video'?'Pilih video narasi...':'Pilih audio narasi (mp3/wav/m4a)...';});
+$('#fnar').onchange=()=>{const f=$('#fnar').files[0];$('#pickname').textContent=f?`${f.name} · ${(f.size/1048576).toFixed(1)} MB`:'Pilih file narasi...';$('#pickname').style.color=f?'var(--ink)':'var(--mut)';};
+// ---- aset + prompt per aset ----
+$('#fas').onchange=()=>{for(const f of $('#fas').files)ASETS.push({f,prompt:'',url:URL.createObjectURL(f)});$('#fas').value='';drawAset();};
+function drawAset(){$('#asetlist').innerHTML=ASETS.map((a,i)=>{const t=a.f.type;const pv=t.startsWith('image/')?`<img src="${a.url}">`:t.startsWith('video/')?`<video src="${a.url}" muted></video>`:t.startsWith('audio/')?'🎵':'📄';
+ return `<div class="b aset"><div class="pv">${pv}</div><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="font-size:12px;display:flex;justify-content:space-between"><b>${esc(a.f.name)}</b><span class="x" onclick="ASETS.splice(${i},1);drawAset()">✕</span></div><textarea placeholder="Prompt buat aset ini, misal: pakai sebagai logo di pojok kanan atas / b-roll pas narasi bahas makanan" oninput="ASETS[${i}].prompt=this.value">${esc(a.prompt)}</textarea></div></div>`;}).join('');}
+function upload(file,ke,onp){return new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open('POST',`/api/upload?ke=${ke}&nama=${encodeURIComponent(file.name)}`);
+ x.upload.onprogress=e=>e.lengthComputable&&onp(e.loaded/e.total);x.onload=()=>{try{const j=JSON.parse(x.responseText);x.status<300?ok(j.file):no(new Error(j.error||'upload gagal'))}catch{no(new Error('upload gagal'))}};x.onerror=()=>no(new Error('upload putus'));x.send(file);});}
 $('#f').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const m=$('#msg');
- if(!d.link.trim()){m.className='msg err';m.textContent='Tempel link-nya dulu.';return;}
- m.className='msg';m.textContent='Mengirim...';
- try{const r=await fetch('/api/job',{method:'POST',body:JSON.stringify(d)});const j=await r.json();if(!r.ok)throw new Error(j.error||'gagal');
-  m.textContent='✓ Masuk antrian. Download + baca video jalan di belakang.';e.target.reset();['ref','cat'].forEach(k=>{$('#x-'+k).style.display='none';$('#c-'+k).classList.remove('on')});load();}
+ const nar=mode==='link'?null:$('#fnar').files[0];
+ if(mode==='link'&&!d.link.trim()){m.className='msg err';m.textContent='Tempel link-nya dulu.';return;}
+ if(mode!=='link'&&!nar){m.className='msg err';m.textContent='Pilih file narasinya dulu.';return;}
+ m.className='msg';const tot=(nar?nar.size:0)+ASETS.reduce((s,a)=>s+a.f.size,0);let done=0;
+ const prog=(label,base,size)=>p=>{m.innerHTML=`${label}<div class="bar"><i style="width:${tot?((base+p*size)/tot*100).toFixed(0):100}%"></i></div>`;};
+ try{
+  if(nar){d.upload=await upload(nar,'raw',prog('Upload narasi...',done,nar.size));done+=nar.size;}
+  d.aset=[];for(const a of ASETS){d.aset.push({file:await upload(a.f,'aset',prog(`Upload aset ${esc(a.f.name)}...`,done,a.f.size)),prompt:a.prompt});done+=a.f.size;}
+  m.textContent='Mengirim...';
+  const r=await fetch('/api/job',{method:'POST',body:JSON.stringify(d)});const j=await r.json();if(!r.ok)throw new Error(j.error||'gagal');
+  m.textContent=`✓ Masuk antrian${d.aset.length?` + ${d.aset.length} aset`:''}. ${nar?'Narasi':'Download + baca video'} jalan di belakang.`;
+  e.target.reset();ASETS=[];drawAset();$('#fnar').value='';$('#fnar').onchange();['ref','cat'].forEach(k=>{$('#x-'+k).style.display='none';$('#c-'+k).classList.remove('on')});load();}
  catch(x){m.className='msg err';m.textContent=x.message;}};
+async function asetAksi(file,prompt,hapus){if(hapus&&!confirm('Hapus aset '+file+'?'))return;await fetch('/api/aset',{method:'POST',body:JSON.stringify({file,prompt,hapus:!!hapus})});if(hapus)load();}
 async function load(){
  try{[jobs,files,P]=await Promise.all([fetch('/api/jobs').then(r=>r.json()),fetch('/api/files').then(r=>r.json()),fetch('/api/pantau').then(r=>r.json())]);render();}
  catch{$('#msg').className='msg err';$('#msg').textContent='Server mati. Buka lewat shortcut LEBIHFIT Studio.';}}
@@ -136,12 +180,14 @@ const busy=()=>jobs.some(j=>j.items.some(i=>/antri|download|analisis/.test(i.sta
 function q(){return $('#q').classList.contains('on')?$('#q').value.trim().toLowerCase():'';}
 function render(){
  const run=jobs.filter(j=>j.items.some(i=>/antri|download|analisis/.test(i.status))).length;
- $('#cards').innerHTML=FOLD.map(([k,n,c,d])=>{const cnt=k==='antrian'?`${jobs.length} job${run?`<br>${run} jalan`:''}`:k==='pantau'?`${P.akun.length} akun<br><span style="font-size:13px">${P.cookies?'cookies ✓':'cookies belum ada'}</span>`:`${(files[k]||[]).length} video<br><span style="font-size:13px">${d}</span>`;
+ $('#cards').innerHTML=FOLD.map(([k,n,c,d])=>{const cnt=k==='antrian'?`${jobs.length} job${run?`<br>${run} jalan`:''}`:k==='pantau'?`${P.akun.length} akun<br><span style="font-size:13px">${P.cookies?'cookies ✓':'cookies belum ada'}</span>`:`${(files[k]||[]).length} file${k==='raw'&&(files.aset||[]).length?` · ${files.aset.length} aset`:''}<br><span style="font-size:13px">${d}</span>`;
   const isNew=FOLD.findIndex(x=>x[0]===k)<3&&(files[k]||[]).some(v=>Date.now()-v.mtime<864e5);
   return `<button class="b card" style="--c:${c}" onclick="show('${k==='antrian'||k==='pantau'?k:'folder'}','${k}')"><span class="tab"></span><div class="ic">${IC[k]}</div><div class="cnt">${cnt}</div><div class="nm">${n}${isNew?'<span class="new">BARU</span>':''}</div></button>`;}).join('');
  if(view==='folder'){const s=q();const L=(files[cur]||[]).filter(v=>!s||v.name.toLowerCase().includes(s)||v.transkrip.toLowerCase().includes(s));
   $('#ft').textContent=FOLD.find(x=>x[0]===cur)[1]+` (${L.length})`;
-  $('#list').innerHTML=L.length?L.map(v=>`<div class="b vid"><video src="/media/${cur}/${encodeURIComponent(v.name)}" ${v.thumb?`poster="/media/${cur}/${encodeURIComponent(v.thumb)}"`:''} controls preload="metadata"></video><div class="n">${esc(v.name)}<br><span style="color:var(--mut)">${(v.size/1048576).toFixed(1)} MB${v.thumb?` · <a href="/media/${cur}/${encodeURIComponent(v.thumb)}" target="_blank">🖼 thumbnail</a>`:' · tanpa thumbnail'}</span></div>${v.transkrip||v.frames?`<details><summary>Hasil baca</summary>${v.frames?`<img src="/frames/${encodeURIComponent(v.name)}" style="width:100%;margin:6px 0">`:''}<pre>${esc(v.transkrip)}</pre></details>`:''}</div>`).join(''):'<div class="empty">Masih kosong.</div>';}
+  $('#list').innerHTML=L.length?L.map(v=>`<div class="b vid">${v.audio?`<div style="aspect-ratio:9/16;background:var(--pu);display:grid;place-items:center;font-size:60px;border-bottom:3px solid var(--ink)">🎙</div><audio src="/media/${cur}/${encodeURIComponent(v.name)}" controls preload="none" style="width:100%"></audio>`:`<video src="/media/${cur}/${encodeURIComponent(v.name)}" ${v.thumb?`poster="/media/${cur}/${encodeURIComponent(v.thumb)}"`:''} controls preload="metadata"></video>`}<div class="n">${esc(v.name)}<br><span style="color:var(--mut)">${(v.size/1048576).toFixed(1)} MB${v.audio?' · audio':v.thumb?` · <a href="/media/${cur}/${encodeURIComponent(v.thumb)}" target="_blank">🖼 thumbnail</a>`:' · tanpa thumbnail'}</span></div>${v.transkrip||v.frames?`<details><summary>Hasil baca</summary>${v.frames?`<img src="/frames/${encodeURIComponent(v.name)}" style="width:100%;margin:6px 0">`:''}<pre>${esc(v.transkrip)}</pre></details>`:''}</div>`).join(''):'<div class="empty">Masih kosong.</div>';
+  $('#asetv').innerHTML=cur!=='raw'?'':`<h2>Aset (${(files.aset||[]).length})</h2>`+((files.aset||[]).length?(files.aset).map(a=>{const src='/media/raw/aset/'+encodeURIComponent(a.name);const pv=a.jenis==='gambar'?`<img src="${src}">`:a.jenis==='video'?`<video src="${src}" muted preload="metadata"></video>`:a.jenis==='audio'?'🎵':'📄';
+   return `<div class="b aset"><a class="pv" href="${src}" target="_blank">${pv}</a><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="font-size:12px;display:flex;justify-content:space-between"><b>${esc(a.name)}</b><span class="x" onclick="asetAksi('${esc(a.name)}',null,1)">✕</span></div><textarea placeholder="Prompt buat aset ini" onchange="asetAksi('${esc(a.name)}',this.value)">${esc(a.prompt)}</textarea></div></div>`;}).join(''):'<div class="empty">Belum ada aset. Tambah lewat tombol + Aset di halaman depan.</div>');}
  if(view==='pantau'){
   $('#ck').innerHTML=P.cookies?'<span class="pill s-siap">cookies ✓</span> Login IG kebaca. Cookies bisa kedaluwarsa, export ulang kalau statusnya gagal.'
    :'<span class="pill s-gagal">cookies belum ada</span> Export pakai ekstensi <b>Get cookies.txt LOCALLY</b> di instagram.com, simpan ke <code>00_LEBIHFIT\\_kit\\.cookies\\</code>';

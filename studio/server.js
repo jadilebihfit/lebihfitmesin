@@ -6,11 +6,15 @@ const DIRS = { raw: 'raw', referensi: 'referensi', output: 'output' };
 const ANA = path.join(__dirname, 'analisis');                // bahan baca: transkrip + frame per video
 const JOBS = path.join(__dirname, 'jobs.json');
 const PORT = +process.env.PORT || 4321, HOST = process.env.HOST || '127.0.0.1', PY = process.env.PY || 'py';
-const VIDEO = /\.(mp4|mov|webm|mkv|m4v)$/i;
+const VIDEO = /\.(mp4|mov|webm|mkv|m4v)$/i, AUDIO = /\.(mp3|wav|m4a|aac|ogg|opus|flac)$/i, IMG = /\.(jpe?g|png|webp|gif|svg)$/i;
+const MEDIA = f => VIDEO.test(f) || AUDIO.test(f);
+const ASET = path.join(ROOT, 'raw', 'aset');          // aset upload (gambar/video/audio/logo) + prompt-nya
+const BRIEF = path.join(__dirname, 'brief');           // ringkasan tiap kiriman buat Claude
+const TIPE = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac', '.mov': 'video/quicktime', '.webm': 'video/webm' };
 
 let jobs = []; try { jobs = JSON.parse(fs.readFileSync(JOBS, 'utf8')); } catch {}
 const save = () => fs.writeFileSync(JOBS, JSON.stringify(jobs, null, 1));
-fs.mkdirSync(ANA, { recursive: true });
+fs.mkdirSync(ANA, { recursive: true }); fs.mkdirSync(ASET, { recursive: true }); fs.mkdirSync(BRIEF, { recursive: true });
 
 function run(cmd, args, onLine) {
   return new Promise(res => {
@@ -52,7 +56,12 @@ async function download(job, item) {
     if (got.length) r.code = 0;
   }
   if (r.code !== 0 || !got.length) { item.status = 'gagal'; item.error = r.tail.split('\n').filter(l => /ERROR/.test(l)).join('\n') || r.tail.slice(-600); save(); return; }
-  item.file = got[0]; item.status = 'analisis'; save();
+  item.file = got[0];
+  await analisa(item, dir);
+}
+
+async function analisa(item, dir) {
+  item.status = 'analisis'; save();
   bukaIzin(dir);
   const out = path.join(ANA, path.parse(item.file).name);
   await run(PY, [path.join(__dirname, 'analyze.py'), path.join(dir, item.file), out]);
@@ -71,10 +80,10 @@ let queue = Promise.resolve();
 function processJob(job) {
   queue = queue.then(async () => {
     for (const it of job.items) {
-      await download(job, it);
+      if (it.upload) { it.file = it.upload; await analisa(it, path.join(ROOT, DIRS[it.folder])); } else await download(job, it);
       if (it.status === 'siap' && it.kode) fs.appendFileSync(ARSIP, it.kode + '\n');
     }
-    job.status = job.items.every(i => i.status === 'siap') ? 'siap' : 'sebagian gagal'; save();
+    job.status = job.items.every(i => i.status === 'siap') ? 'siap' : 'sebagian gagal'; save(); tulisBrief(job);
   }).catch(e => console.log('job error', e));
 }
 
@@ -121,15 +130,41 @@ function listFiles() {
   const o = {};
   for (const [k, d] of Object.entries(DIRS)) {
     const dir = path.join(ROOT, d);
-    o[k] = fs.readdirSync(dir).filter(f => VIDEO.test(f)).map(f => {
+    o[k] = fs.readdirSync(dir).filter(MEDIA).map(f => {
       const st = fs.statSync(path.join(dir, f)), an = path.join(ANA, path.parse(f).name);
       let transkrip = ''; try { transkrip = fs.readFileSync(path.join(an, 'transkrip.txt'), 'utf8'); } catch {}
       const base = path.parse(f).name, thumb = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => fs.existsSync(path.join(dir, t))) || null;
-      return { name: f, size: st.size, mtime: st.mtimeMs, frames: fs.existsSync(path.join(an, 'frames.jpg')), transkrip, thumb };
+      return { name: f, size: st.size, mtime: st.mtimeMs, frames: fs.existsSync(path.join(an, 'frames.jpg')), transkrip, thumb, audio: AUDIO.test(f) };
     }).sort((a, b) => b.mtime - a.mtime);
   }
+  o.aset = fs.readdirSync(ASET).filter(f => !/\.prompt\.txt$/.test(f)).map(f => {
+    let prompt = ''; try { prompt = fs.readFileSync(path.join(ASET, f + '.prompt.txt'), 'utf8'); } catch {}
+    const st = fs.statSync(path.join(ASET, f));
+    return { name: f, size: st.size, mtime: st.mtimeMs, prompt, jenis: IMG.test(f) ? 'gambar' : AUDIO.test(f) ? 'audio' : VIDEO.test(f) ? 'video' : 'file' };
+  }).sort((a, b) => b.mtime - a.mtime);
   return o;
 }
+
+// brief per kiriman: narasi, referensi, aset + prompt, catatan (dibaca Claude waktu bikin video)
+function tulisBrief(job) {
+  const L = ['# Brief ' + job.id, 'dibuat: ' + job.dibuat, 'status: ' + job.status, '', '## Catatan', job.catatan || '-', ''];
+  const nar = job.items.find(i => i.folder === 'raw');
+  L.push('## Narasi');
+  if (nar) {
+    L.push('sumber: ' + (nar.upload ? 'upload ' + (AUDIO.test(nar.upload) ? 'audio' : 'video') : 'link ' + nar.url));
+    L.push('file: raw/' + (nar.file || '(' + nar.status + ')'));
+    if (nar.file) L.push('analisis: _kit/studio/analisis/' + path.parse(nar.file).name + '/ (transkrip.txt, frames.jpg, info.txt)');
+  } else L.push('-');
+  L.push('', '## Referensi');
+  const refs = job.items.filter(i => i.folder === 'referensi');
+  for (const r of refs) L.push('- ' + r.url + ' -> referensi/' + (r.file || '(' + r.status + ')'));
+  if (!refs.length) L.push('-');
+  L.push('', '## Aset');
+  for (const a of job.aset || []) L.push('- raw/aset/' + a.file, '  prompt: ' + (a.prompt || '-'));
+  if (!(job.aset || []).length) L.push('-');
+  try { fs.writeFileSync(path.join(BRIEF, job.id + '.md'), L.join('\n') + '\n'); } catch (e) { console.log('brief gagal', e.message); }
+}
+const namaAman = n => String(n || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+/, '').slice(-80) || 'file';
 
 function sendFile(req, res, file, type) {
   fs.stat(file, (err, st) => {
@@ -166,19 +201,43 @@ http.createServer((req, res) => {
       json({ ...pantau, cookies: !!cookieFile(), cekJalan });
     }); return;
   }
+  if (u.pathname === '/api/upload' && req.method === 'POST') {          // body = isi file mentah; ?ke=aset|raw&nama=...
+    const ke = u.searchParams.get('ke') === 'aset' ? ASET : path.join(ROOT, 'raw');
+    const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+    const nama = stamp + '_' + namaAman(u.searchParams.get('nama')), tujuan = path.join(ke, nama);
+    const w = fs.createWriteStream(tujuan); let n = 0, putus = false;
+    req.on('data', d => { n += d.length; if (n > 4e9 && !putus) { putus = true; req.destroy(); w.destroy(); fs.rm(tujuan, () => {}); } });
+    req.pipe(w);
+    w.on('finish', () => { if (!putus) { bukaIzin(ke); json({ file: nama, size: n }); } });
+    w.on('error', e => json({ error: e.message }, 500));
+    return;
+  }
+  if (u.pathname === '/api/aset' && req.method === 'POST') {          // ubah prompt / hapus aset
+    let b = ''; req.on('data', d => b += d); req.on('end', () => {
+      let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
+      const f = safeJoin(ASET, String(d.file || '')); if (!f || !fs.existsSync(f)) return json({ error: 'aset nggak ada' }, 404);
+      if (d.hapus) { fs.rmSync(f, { force: true }); fs.rmSync(f + '.prompt.txt', { force: true }); }
+      else fs.writeFileSync(f + '.prompt.txt', String(d.prompt || '').slice(0, 4000));
+      json({ ok: 1 });
+    }); return;
+  }
   if (u.pathname === '/api/job' && req.method === 'POST') {
     let b = ''; req.on('data', d => b += d); req.on('end', () => {
       let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
       const raw = String(d.link || '').trim(), refs = String(d.referensi || '').split(/\s+/).filter(Boolean);
-      if (!isUrl(raw)) return json({ error: 'Link utama wajib diisi (http/https).' }, 400);
+      const up = d.upload ? path.basename(String(d.upload)) : '';
+      if (up) { if (!fs.existsSync(path.join(ROOT, 'raw', up))) return json({ error: 'File narasi yang di-upload nggak ketemu.' }, 400); }
+      else if (!isUrl(raw)) return json({ error: 'Isi link narasi atau upload video/audio dulu.' }, 400);
+      const aset = (Array.isArray(d.aset) ? d.aset : []).map(a => ({ file: path.basename(String(a.file || '')), prompt: String(a.prompt || '').slice(0, 4000) })).filter(a => a.file && fs.existsSync(path.join(ASET, a.file)));
+      for (const a of aset) fs.writeFileSync(path.join(ASET, a.file + '.prompt.txt'), a.prompt);
       if (refs.some(r => !isUrl(r))) return json({ error: 'Ada link referensi yang bukan link valid.' }, 400);
       const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
-        items: [{ folder: 'raw', url: raw, status: 'antri' }, ...refs.map(r => ({ folder: 'referensi', url: r, status: 'antri' }))] };
-      jobs.push(job); save(); processJob(job); json(job);
+        aset, items: [up ? { folder: 'raw', url: 'upload: ' + up, upload: up, status: 'antri' } : { folder: 'raw', url: raw, status: 'antri' }, ...refs.map(r => ({ folder: 'referensi', url: r, status: 'antri' }))] };
+      jobs.push(job); save(); tulisBrief(job); processJob(job); json(job);
     }); return;
   }
   let m = /^\/media\/(raw|referensi|output)\/(.+)$/.exec(u.pathname);
-  if (m) { const f = safeJoin(path.join(ROOT, DIRS[m[1]]), decodeURIComponent(m[2])); const ty = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' }[path.extname(f || '').toLowerCase()] || 'video/mp4'; return f ? sendFile(req, res, f, ty) : (res.writeHead(400), res.end()); }
+  if (m) { const f = safeJoin(path.join(ROOT, DIRS[m[1]]), decodeURIComponent(m[2])); const ty = TIPE[path.extname(f || '').toLowerCase()] || 'video/mp4'; return f ? sendFile(req, res, f, ty) : (res.writeHead(400), res.end()); }
   m = /^\/frames\/(.+)$/.exec(u.pathname);
   if (m) { const f = safeJoin(ANA, path.join(path.parse(decodeURIComponent(m[1])).name, 'frames.jpg')); return f ? sendFile(req, res, f, 'image/jpeg') : (res.writeHead(400), res.end()); }
   res.writeHead(404); res.end('404');
