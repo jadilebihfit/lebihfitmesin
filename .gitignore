@@ -22,3 +22,6 @@ studio/server.log
 Thumbs.db
 studio/brief/
 hasil/
+
+# tailscale: binary + kunci login NAS (RAHASIA)
+.tailscale/

@@ -216,6 +216,7 @@ function sendFile(req, res, file, type) {
   fs.stat(file, (err, st) => {
     if (err) { res.writeHead(404); return res.end(); }
     const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    res.setHeader('Cache-Control', /html/.test(type) ? 'no-cache' : 'private, max-age=86400');   // HP via Tailscale: thumbnail/video nggak diunduh ulang
     if (m) {
       const s = m[1] ? +m[1] : 0, e = m[2] ? +m[2] : st.size - 1;
       res.writeHead(206, { 'Content-Type': type, 'Content-Range': `bytes ${s}-${e}/${st.size}`, 'Accept-Ranges': 'bytes', 'Content-Length': e - s + 1 });
@@ -231,6 +232,7 @@ http.createServer((req, res) => {
   const json = (o, c = 200) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
   if (u.pathname === '/') return sendFile(req, res, path.join(__dirname, 'index.html'), 'text/html; charset=utf-8');
   if (u.pathname === '/api/files') return json(listFiles());
+  if (u.pathname === '/api/tailscale') return json(ts);
   if (u.pathname === '/api/jobs') return json(jobs.slice(-30).reverse());
   if (u.pathname === '/api/open' && req.method === 'POST') { if (process.platform === 'win32') spawn('explorer.exe', [ROOT], { detached: true }); return json({ ok: process.platform === 'win32' ? 1 : 0 }); }
   if (u.pathname === '/api/izin') { const o = {}; for (const d of [ROOT, ...Object.values(DIRS).map(x => path.join(ROOT, x))]) { try { const st = fs.statSync(d); o[d] = { uid: st.uid, gid: st.gid, mode: (st.mode & 0o777).toString(8), isi: fs.readdirSync(d).slice(0, 5).map(f => { const t = fs.statSync(path.join(d, f)); return [f, t.uid, t.gid, (t.mode & 0o777).toString(8)]; }) }; } catch (e) { o[d] = String(e); } } return json(o); }
@@ -369,6 +371,31 @@ if (process.platform !== 'win32') run(PY, ['-m', 'pip', 'install', '-q', '-U', '
 // pas nyala: buka izin file lama di raw/referensi/output biar kelihatan dari Windows
 for (const d of Object.values(DIRS)) { bukaIzin(path.join(ROOT, d)); try { fs.unlinkSync(path.join(ROOT, d, '_tes_izin.txt')); } catch {} }
 for (const d of [ROOT, __dirname, ANA]) try { fs.unlinkSync(path.join(d, '_tes_izin.txt')); } catch {}
+
+// ---------- TAILSCALE (akses Studio dari luar rumah, privat) ----------
+// binary Linux di _kit/.tailscale/bin, state (kunci login) di _kit/.tailscale/state — jangan di-commit
+const TSDIR = path.join(__dirname, '..', '.tailscale'), TSBIN = path.join(TSDIR, 'bin'), TSSOCK = '/tmp/tailscaled.sock';
+let ts = { status: 'tidak dipasang', login: '', ip: '', nama: '' };
+const tsc = (args, onLine) => run(path.join(TSBIN, 'tailscale'), ['--socket=' + TSSOCK, ...args], onLine);
+async function tsCek() {
+  const r = await tsc(['status', '--json']);
+  try { const s = JSON.parse(r.tail.slice(r.tail.indexOf('{'))); ts.ip = (s.Self && s.Self.TailscaleIPs || [])[0] || ''; ts.nama = s.Self ? String(s.Self.DNSName || '').replace(/\.$/, '') : '';
+    ts.status = s.BackendState === 'Running' ? 'jalan' : s.BackendState === 'NeedsLogin' ? 'perlu login' : String(s.BackendState || '?'); } catch {}
+}
+async function mulaiTailscale() {
+  if (process.platform === 'win32' || !fs.existsSync(path.join(TSBIN, 'tailscaled'))) return;
+  for (const b of ['tailscale', 'tailscaled']) try { fs.chmodSync(path.join(TSBIN, b), 0o755); } catch {}
+  fs.mkdirSync(path.join(TSDIR, 'state'), { recursive: true });
+  ts.status = 'nyalain';
+  const d = spawn(path.join(TSBIN, 'tailscaled'), ['--tun=userspace-networking', '--socket=' + TSSOCK, '--statedir=' + path.join(TSDIR, 'state')], { stdio: 'ignore' });
+  d.on('exit', c => { ts.status = 'mati (kode ' + c + ')'; });
+  await new Promise(r => setTimeout(r, 4000));
+  // up: kalau belum login, keluar link login -> ditampilkan di /api/tailscale
+  tsc(['up', '--hostname=lebihfit', '--timeout=0'], l => { const m = /https:\/\/login\.tailscale\.com\/\S+/.exec(l); if (m) { ts.login = m[0]; ts.status = 'perlu login'; } })
+    .then(async () => { ts.login = ''; await tsCek(); await tsc(['serve', '--bg', '--http=80', 'http://127.0.0.1:' + PORT]); });
+  setInterval(tsCek, 30e3); setTimeout(tsCek, 8000);
+}
+mulaiTailscale().catch(e => { ts.status = 'gagal: ' + e.message; });
 
 process.on('uncaughtException', e => console.log('ERROR (server tetap jalan):', e && e.stack || e));
 process.on('unhandledRejection', e => console.log('ERROR promise (server tetap jalan):', e && e.stack || e));
