@@ -173,12 +173,15 @@ function listFiles() {
 }
 
 // brief per kiriman: narasi, referensi, aset + prompt, catatan (dibaca Claude waktu bikin video)
+// pilihan suara: asli = pakai audio sumber apa adanya (sumber 'upload'); ulang = Claude tulis naskah baru + edge-tts (sumber 'link')
+function pilihSuara(s, bawaan) { const sumber = s === 'asli' ? 'upload' : s === 'ulang' ? 'link' : bawaan; return { sumber, suara: sumber === 'upload' ? 'asli' : 'ulang' }; }
 function tulisBrief(job) {
   const L = ['# Brief ' + job.id, 'dibuat: ' + job.dibuat, 'status: ' + job.status, '', '## Catatan', job.catatan || '-', ''];
   const nar = job.items.find(i => i.folder === 'raw');
   L.push('## Narasi');
   if (nar) {
     L.push('sumber: ' + (nar.upload ? 'upload ' + (AUDIO.test(nar.upload) ? 'audio' : 'video') : 'link ' + nar.url));
+    L.push('suara: ' + (nar.suara === 'asli' ? 'audio asli dari sumber' : nar.suara === 'ulang' ? 'VO baru (naskah ditulis ulang + suara AI)' : '-'));
     L.push('file: raw/' + (nar.file || '(' + nar.status + ')'));
     if (nar.file) L.push('analisis: _kit/studio/analisis/' + path.parse(nar.file).name + '/ (transkrip.txt, frames.jpg, info.txt)');
   } else L.push('-');
@@ -304,7 +307,7 @@ http.createServer((req, res) => {
       const dariLink = !!url || /_(TikTok|Youtube|Instagram)_/i.test(file);   // hasil download = suara orang lain -> tulis ulang + suara AI
       const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
         video: { status: 'menunggu bahan' }, aset: [],
-        items: [{ folder: 'raw', asal, url: url || (asal + '/' + file), upload: file, pakaiAda: true, sumber: dariLink ? 'link' : 'upload', status: 'antri' }] };
+        items: [{ folder: 'raw', asal, url: url || (asal + '/' + file), upload: file, pakaiAda: true, ...pilihSuara(d.suara, dariLink ? 'link' : 'upload'), status: 'antri' }] };
       jobs.push(job); save(); tulisBrief(job); processJob(job); json(job);
     }); return;
   }
@@ -358,7 +361,7 @@ http.createServer((req, res) => {
       for (const a of aset) fs.writeFileSync(path.join(ASET, a.file + '.prompt.txt'), a.prompt);
       if (refs.some(r => !isUrl(r))) return json({ error: 'Ada link referensi yang bukan link valid.' }, 400);
       const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
-        video: { status: 'menunggu bahan' }, aset, items: [up ? { folder: 'raw', url: 'upload: ' + up, upload: up, status: 'antri' } : { folder: 'raw', url: raw, status: 'antri' }, ...refs.map(r => ({ folder: 'referensi', url: r, status: 'antri' }))] };
+        video: { status: 'menunggu bahan' }, aset, items: [up ? { folder: 'raw', url: 'upload: ' + up, upload: up, ...pilihSuara(d.suara, 'upload'), status: 'antri' } : { folder: 'raw', url: raw, ...pilihSuara(d.suara, 'link'), status: 'antri' }, ...refs.map(r => ({ folder: 'referensi', url: r, status: 'antri' }))] };
       jobs.push(job); save(); tulisBrief(job); processJob(job); json(job);
     }); return;
   }

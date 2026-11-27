@@ -135,7 +135,7 @@ async function proses(tg) {
   for (const r of refs.filter(r => r.frames).slice(0, 6)) await unduh('/frames/' + enc(r.file), path.join(dir, 'ref', path.parse(r.file).name + '.jpg')).catch(() => {});
   for (const o of tg.outputSebelumnya.filter(o => o.thumb).slice(-6)) await unduh('/media/output/' + enc(o.thumb), path.join(dir, 'output_sebelumnya', path.basename(o.thumb))).catch(() => {});
   const B = ['# Bahan video ' + id, '', '## Catatan user', tg.catatan || '(tidak ada)', '',
-    '## Narasi sumber (' + (nar.sumber === 'upload' ? 'upload user sendiri' : 'dari link: ' + nar.url) + ')', nar.info, nar.transkrip, '',
+    '## Narasi sumber (' + (nar.sumber === 'upload' ? (/^https?:/.test(nar.url || '') ? 'pakai audio asli dari ' + nar.url : 'upload user sendiri') : 'dari link: ' + nar.url + ', ditulis ulang') + ')', nar.info, nar.transkrip, '',
     '## Referensi untuk kiriman ini', ...(tg.referensiJob.length ? tg.referensiJob.map(r => `### ${r.file}\n${r.info}\n${r.transkrip}`) : ['(tidak ada)']), '',
     '## Referensi lain (gaya umum)', ...tg.referensiSemua.filter(r => !tg.referensiJob.some(x => x.file === r.file)).slice(0, 6).map(r => `### ${r.file}\n${r.info}\n${r.transkrip.slice(0, 1500)}`), '',
     '## Aset dari user (file ada di folder aset/)', ...(tg.aset.length ? tg.aset.map(a => `- aset/${a.file} (${a.jenis}) — prompt: ${a.prompt || '(tanpa prompt)'}`) : ['(tidak ada)']), '',

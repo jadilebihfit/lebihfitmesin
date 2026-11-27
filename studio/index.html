@@ -76,6 +76,12 @@ h2{font-size:19px;font-weight:800;margin:24px 0 12px}
 .seg .lbl{display:none}
 .seg button{flex:1;padding:9px 6px;font:600 13px Inter,sans-serif;cursor:pointer;border:0;border-radius:11px;background:transparent;color:var(--mut)}
 .seg button.on{background:var(--lime);color:#111}
+.vlbl{font-size:12px;color:var(--mut);margin:-4px 2px 6px}
+.bk{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center;z-index:50;padding:16px}
+.bk[hidden]{display:none}
+.bkc{width:100%;max-width:520px;padding:18px;display:flex;flex-direction:column;gap:12px;border-radius:22px}
+.bkc textarea{min-height:80px;background:var(--card2);border:1px solid var(--line);border-radius:14px;color:var(--ink);padding:12px;font:14px Inter,sans-serif;resize:vertical}
+.bkc .row2{display:flex;gap:8px}.bkc .row2 button{flex:1;padding:13px;border-radius:14px;border:0;font:700 14px Inter,sans-serif;cursor:pointer}
 .drop{cursor:pointer}
 .kirim{margin-top:14px;width:100%;height:54px;background:var(--lime);color:#111;font:800 17px Inter,sans-serif;cursor:pointer;border:0;border-radius:14px}
 .bar{height:8px;border-radius:99px;margin-top:8px;overflow:hidden;background:#333}.bar i{display:block;height:100%;background:var(--lime);width:0}
@@ -164,6 +170,11 @@ select{color:var(--ink)}select option{background:#222}
     <button type="button" data-m="video">🎬 Video</button>
     <button type="button" data-m="audio">🎙 Audio</button>
    </div>
+   <div class="vlbl">Suara narasi</div>
+   <div class="seg" id="segv">
+    <button type="button" class="on" data-v="ulang">✍️ VO baru (AI)</button>
+    <button type="button" data-v="asli">🔊 Audio asli</button>
+   </div>
    <label class="inp drop" id="pick" style="display:none"><b>↑</b><span id="pickname" style="flex:1;color:var(--mut)">Pilih file narasi...</span><input type="file" id="fnar" hidden></label>
    <div class="row" id="linkrow">
     <label class="inp"><b>#</b><input name="link" placeholder="Tempel link TikTok / IG / Shorts" autocomplete="off">
@@ -245,8 +256,11 @@ function buka(j){sub=j;render();scrollTo(0,0);}
 function kembali(){if(sub){sub=null;render();scrollTo(0,0);}else show('home');}
 function show(v,f){view=v;if(f)cur=f;sub=null;const t=v==='folder'?cur:v;document.querySelectorAll('.tb').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+(v==='folder'?'folder':v)));render();scrollTo(0,0);}
 // ---- sumber narasi: link / upload video / upload audio ----
-let mode='link',ASETS=[];
-document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));
+let mode='link',ASETS=[],suara='ulang';
+const HINT={ulang:'Claude nulis naskah baru, lalu dibacain suara AI.',asli:'Pakai suara dari videonya langsung, naskah nggak diubah.'};
+function setSuara(sel,v){document.querySelectorAll(sel+' button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));}
+document.querySelectorAll('#segv button').forEach(b=>b.onclick=()=>{suara=b.dataset.v;setSuara('#segv',suara);});
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;suara=mode==='link'?'ulang':'asli';setSuara('#segv',suara);document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));
  const up=mode!=='link';$('#linkrow').style.display=up?'none':'flex';$('#pick').style.display=up?'flex':'none';$('#kirim').style.display=up?'block':'none';
  $('#fnar').accept=mode==='video'?'video/*':'audio/*';$('#fnar').value='';$('#pickname').textContent=mode==='video'?'Pilih video narasi...':'Pilih audio narasi (mp3/wav/m4a)...';});
 $('#fnar').onchange=()=>{const f=$('#fnar').files[0];$('#pickname').textContent=f?`${f.name} · ${(f.size/1048576).toFixed(1)} MB`:'Pilih file narasi...';$('#pickname').style.color=f?'var(--ink)':'var(--mut)';};
@@ -257,7 +271,7 @@ function drawAset(){$('#asetlist').innerHTML=ASETS.map((a,i)=>{const t=a.f.type;
 function upload(file,ke,onp){return new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open('POST',`/api/upload?ke=${ke}&nama=${encodeURIComponent(file.name)}`);
  x.upload.onprogress=e=>e.lengthComputable&&onp(e.loaded/e.total);x.onload=()=>{try{const j=JSON.parse(x.responseText);x.status<300?ok(j.file):no(new Error(j.error||'upload gagal'))}catch{no(new Error('upload gagal'))}};x.onerror=()=>no(new Error('upload putus'));x.send(file);});}
 $('#f').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const m=$('#msg');
- const nar=mode==='link'?null:$('#fnar').files[0];
+ const nar=mode==='link'?null:$('#fnar').files[0];d.suara=suara;
  if(mode==='link'&&!d.link.trim()){m.className='msg err';m.textContent='Tempel link-nya dulu.';return;}
  if(mode!=='link'&&!nar){m.className='msg err';m.textContent='Pilih file narasinya dulu.';return;}
  m.className='msg';const tot=(nar?nar.size:0)+ASETS.reduce((s,a)=>s+a.f.size,0);let done=0;
@@ -270,8 +284,11 @@ $('#f').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new For
   m.textContent=`✓ Masuk antrian${d.aset.length?` + ${d.aset.length} aset`:''}. ${nar?'Narasi':'Download + baca video'} jalan di belakang.`;
   e.target.reset();ASETS=[];drawAset();$('#fnar').value='';$('#fnar').onchange();['ref','cat'].forEach(k=>{$('#x-'+k).style.display='none';$('#c-'+k).classList.remove('on')});load();}
  catch(x){m.className='msg err';m.textContent=x.message;}};
-async function bikin(folder,file){const c=prompt('Bikin video dari '+file+'\n\nCatatan buat Claude (opsional), misal: fokus ke poin kedua, 30 detik:','');if(c===null)return;
- const r=await fetch('/api/bikin',{method:'POST',body:JSON.stringify({folder,file,catatan:c})});const j=await r.json();if(!r.ok)return alert(j.error||'gagal');alert('Masuk antrian. Pantau di Antrian.');load();}
+let BK=null;
+function bikin(folder,file){BK={folder,file,suara:/_(TikTok|Youtube|Instagram)_/i.test(file)||folder==='referensi'?'ulang':'asli'};
+ $('#bkt').textContent='Bikin video dari '+file;$('#bkcat').value='';setSuara('#segb',BK.suara);$('#bkh').textContent=HINT[BK.suara];$('#bk').hidden=false;}
+document.querySelectorAll('#segb button').forEach(b=>b.onclick=()=>{BK.suara=b.dataset.v;setSuara('#segb',BK.suara);$('#bkh').textContent=HINT[BK.suara];});
+async function bikinGo(){const r=await fetch('/api/bikin',{method:'POST',body:JSON.stringify({folder:BK.folder,file:BK.file,catatan:$('#bkcat').value,suara:BK.suara})});const j=await r.json();if(!r.ok)return alert(j.error||'gagal');$('#bk').hidden=true;alert('Masuk antrian. Pantau di Antrian.');load();}
 async function asetAksi(file,prompt,hapus){if(hapus&&!confirm('Hapus aset '+file+'?'))return;await fetch('/api/aset',{method:'POST',body:JSON.stringify({file,prompt,hapus:!!hapus})});if(hapus)load();}
 async function load(){
  try{[jobs,files,P]=await Promise.all([fetch('/api/jobs').then(r=>r.json()),fetch('/api/files').then(r=>r.json()),fetch('/api/pantau').then(r=>r.json())]);PK=await fetch('/api/pekerja').then(r=>r.json()).catch(()=>({online:false}));render();}
@@ -308,6 +325,7 @@ function kartuJob(j){const st=s=>s==='siap'?'siap':/gagal/.test(s)?'gagal':'down
   (v.hasil?' <a href="/media/output/'+encodeURIComponent(/^\d{8}_lebihfit_/.test(v.hasil)?v.hasil+'.mp4':v.hasil+'/'+v.hasil+'.mp4')+'" target="_blank"><b>'+esc(v.pesan||v.hasil)+'</b></a>':'')+'</div>';
   if(v.status==='antri'&&!PK.online)o+='<div class="url">nunggu pekerja PC nyala</div>';
   if(v.pesan&&!v.hasil)o+='<div class="'+(v.status==='gagal'?'err':'url')+'" style="font-size:12px">'+esc(v.pesan)+'</div>';}
+ const n0=j.items.find(i=>i.folder==='raw');if(n0&&n0.suara)o+='<div class="url" style="font-size:12px">'+(n0.suara==='asli'?'🔊 audio asli':'✍️ VO baru (AI)')+'</div>';
  if(j.catatan)o+='<div class="jc">📝 '+esc(j.catatan)+'</div>';
  o+='<div class="ji">'+j.items.map(i=>'<span class="pill s-'+st(i.status)+'" title="'+esc(i.url)+'">'+i.folder+' · '+esc(sumber(i.url))+'</span>'+(i.error?'<div class="err" style="font-size:12px">'+esc(i.error.slice(-200))+'</div>':'')).join(' ')+'</div>';
  return o+'</div>';}
@@ -357,4 +375,15 @@ function render(){
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 load();setInterval(()=>{if(busy())load();},3000);
 </script>
+<div class="bk" id="bk" hidden onclick="if(event.target===this)this.hidden=true"><div class="b bkc">
+ <b id="bkt" style="word-break:break-all"></b>
+ <div class="vlbl" style="margin:0">Suara narasi</div>
+ <div class="seg" id="segb" style="margin:0">
+  <button type="button" data-v="ulang">✍️ VO baru (AI)</button>
+  <button type="button" data-v="asli">🔊 Audio asli</button>
+ </div>
+ <div class="vlbl" id="bkh" style="margin:0"></div>
+ <textarea id="bkcat" placeholder="Catatan buat Claude (opsional), misal: fokus ke poin kedua, 30 detik"></textarea>
+ <div class="row2"><button style="background:var(--card2);color:var(--ink)" onclick="$('#bk').hidden=true">Batal</button><button style="background:var(--lime);color:#111" onclick="bikinGo()">🎬 Bikin</button></div>
+</div></div>
 </body></html>
