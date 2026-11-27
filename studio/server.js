@@ -216,7 +216,7 @@ function sendFile(req, res, file, type) {
   fs.stat(file, (err, st) => {
     if (err) { res.writeHead(404); return res.end(); }
     const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
-    res.setHeader('Cache-Control', /html/.test(type) ? 'no-cache' : 'private, max-age=86400');   // HP via Tailscale: thumbnail/video nggak diunduh ulang
+    res.setHeader('Cache-Control', /html|javascript|manifest/.test(type) ? 'no-cache' : 'private, max-age=86400');   // HP via Tailscale: thumbnail/video nggak diunduh ulang
     if (m) {
       const s = m[1] ? +m[1] : 0, e = m[2] ? +m[2] : st.size - 1;
       res.writeHead(206, { 'Content-Type': type, 'Content-Range': `bytes ${s}-${e}/${st.size}`, 'Accept-Ranges': 'bytes', 'Content-Length': e - s + 1 });
@@ -233,6 +233,9 @@ http.createServer((req, res) => {
   if (u.pathname === '/') return sendFile(req, res, path.join(__dirname, 'index.html'), 'text/html; charset=utf-8');
   if (u.pathname === '/api/files') return json(listFiles());
   if (u.pathname === '/api/tailscale') return json(ts);
+  if (u.pathname === '/sw.js') return sendFile(req, res, path.join(__dirname, 'app', 'sw.js'), 'text/javascript; charset=utf-8');
+  { const m = /^\/app\/([\w.-]+)$/.exec(u.pathname);                  // logo + manifest aplikasi HP
+    if (m) return sendFile(req, res, path.join(__dirname, 'app', m[1]), { png: 'image/png', svg: 'image/svg+xml', webmanifest: 'application/manifest+json' }[m[1].split('.').pop()] || 'application/octet-stream'); }
   if (u.pathname === '/api/jobs') return json(jobs.slice(-30).reverse());
   if (u.pathname === '/api/open' && req.method === 'POST') { if (process.platform === 'win32') spawn('explorer.exe', [ROOT], { detached: true }); return json({ ok: process.platform === 'win32' ? 1 : 0 }); }
   if (u.pathname === '/api/izin') { const o = {}; for (const d of [ROOT, ...Object.values(DIRS).map(x => path.join(ROOT, x))]) { try { const st = fs.statSync(d); o[d] = { uid: st.uid, gid: st.gid, mode: (st.mode & 0o777).toString(8), isi: fs.readdirSync(d).slice(0, 5).map(f => { const t = fs.statSync(path.join(d, f)); return [f, t.uid, t.gid, (t.mode & 0o777).toString(8)]; }) }; } catch (e) { o[d] = String(e); } } return json(o); }
@@ -378,7 +381,7 @@ const TSDIR = path.join(__dirname, '..', '.tailscale'), TSBIN = path.join(TSDIR,
 let ts = { status: 'tidak dipasang', login: '', ip: '', nama: '' };
 const tsc = (args, onLine) => run(path.join(TSBIN, 'tailscale'), ['--socket=' + TSSOCK, ...args], onLine);
 async function tsCek() {
-  const r = await tsc(['status', '--json']);
+  const r = await tsc(['status', '--json', '--peers=false']);   // tanpa daftar device lain: output kecil (tail run() cuma 4000 huruf)
   try { const s = JSON.parse(r.tail.slice(r.tail.indexOf('{'))); ts.ip = (s.Self && s.Self.TailscaleIPs || [])[0] || ''; ts.nama = s.Self ? String(s.Self.DNSName || '').replace(/\.$/, '') : '';
     ts.status = s.BackendState === 'Running' ? 'jalan' : s.BackendState === 'NeedsLogin' ? 'perlu login' : String(s.BackendState || '?'); } catch {}
 }
@@ -392,7 +395,12 @@ async function mulaiTailscale() {
   await new Promise(r => setTimeout(r, 4000));
   // up: kalau belum login, keluar link login -> ditampilkan di /api/tailscale
   tsc(['up', '--hostname=lebihfit', '--timeout=0'], l => { const m = /https:\/\/login\.tailscale\.com\/\S+/.exec(l); if (m) { ts.login = m[0]; ts.status = 'perlu login'; } })
-    .then(async () => { ts.login = ''; await tsCek(); await tsc(['serve', '--bg', '--http=80', 'http://127.0.0.1:' + PORT]); });
+    .then(async () => { ts.login = ''; await tsCek(); await tsc(['serve', '--bg', '--http=80', 'http://127.0.0.1:' + PORT]);
+      // HTTPS (syarat install jadi aplikasi HP) — butuh "HTTPS Certificates" aktif di admin Tailscale
+      ts.https = 'mencoba';
+      const h = tsc(['serve', '--bg', '--https=443', 'http://127.0.0.1:' + PORT], l => { const m = /https:\/\/login\.tailscale\.com\/\S+/.exec(l); if (m) ts.httpsLink = m[0]; });
+      const hasil = await Promise.race([h, new Promise(r => setTimeout(() => r(null), 20000))]);
+      ts.https = hasil && hasil.code === 0 ? 'aktif' : 'belum aktif'; if (hasil) ts.httpsPesan = hasil.tail.slice(-300); });
   setInterval(tsCek, 30e3); setTimeout(tsCek, 8000);
 }
 mulaiTailscale().catch(e => { ts.status = 'gagal: ' + e.message; });

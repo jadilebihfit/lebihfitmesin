@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0b0b">
+<link rel="manifest" href="/app/manifest.webmanifest"><link rel="icon" href="/app/icon-192.png"><link rel="apple-touch-icon" href="/app/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="LEBIHFIT">
 <title>LEBIHFIT Studio</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -352,6 +354,7 @@ function render(){
   $('#pi').h=[1,3,6,12,24].map(h=>`<option value="${h}" ${h==P.intervalJam?'selected':''}>${h} jam</option>`).join('');}
  if(view==='antrian'){$('#jobs').h=jobs.length?jobs.map(kartuJob).join(''):'<div class="empty">Belum ada.</div>';}
 }
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 load();setInterval(()=>{if(busy())load();},3000);
 </script>
 </body></html>
