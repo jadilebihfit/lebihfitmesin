@@ -1,0 +1,14 @@
+# Container Manager > Project > Create > path: folder ini (00_LEBIHFIT/_kit/docker)
+services:
+  lebihfit-studio:
+    build: .
+    image: lebihfit-studio:latest
+    container_name: lebihfit-studio
+    restart: unless-stopped
+    ports:
+      - "4321:4321"
+    volumes:
+      - ../..:/data          # = folder 00_LEBIHFIT (raw, referensi, output, _kit)
+    shm_size: "512mb"        # Chromium butuh ini buat render
+    environment:
+      - RW=2                 # jumlah tab render paralel (RAM 4 GB -> 2)

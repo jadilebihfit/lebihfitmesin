@@ -1,0 +1,22 @@
+# rahasia: cookies login IG
+.cookies/
+
+# besar / bisa dibuat ulang
+node_modules/
+.cache/
+snaps/
+frames*/
+*.mp4
+*.mp3
+*.wav
+*.mov
+
+# data runtime studio (per mesin)
+studio/analisis/
+studio/jobs.json
+studio/pantau.json
+studio/pantau_arsip.txt
+studio/server.log
+
+.DS_Store
+Thumbs.db

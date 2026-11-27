@@ -1,0 +1,191 @@
+// LEBIHFIT Studio — web lokal buat masukin link (raw + referensi opsional), download pakai yt-dlp, lalu analisis.
+// Jalankan: node server.js  -> http://localhost:4321
+const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+const ROOT = path.resolve(__dirname, '..', '..');            // W:\TimACRE_AMARK\00_LEBIHFIT
+const DIRS = { raw: 'raw', referensi: 'referensi', output: 'output' };
+const ANA = path.join(__dirname, 'analisis');                // bahan baca: transkrip + frame per video
+const JOBS = path.join(__dirname, 'jobs.json');
+const PORT = +process.env.PORT || 4321, HOST = process.env.HOST || '127.0.0.1', PY = process.env.PY || 'py';
+const VIDEO = /\.(mp4|mov|webm|mkv|m4v)$/i;
+
+let jobs = []; try { jobs = JSON.parse(fs.readFileSync(JOBS, 'utf8')); } catch {}
+const save = () => fs.writeFileSync(JOBS, JSON.stringify(jobs, null, 1));
+fs.mkdirSync(ANA, { recursive: true });
+
+function run(cmd, args, onLine) {
+  return new Promise(res => {
+    const p = spawn(cmd, args, { windowsHide: true });
+    let tail = '';
+    const h = d => { tail = (tail + d).slice(-4000); onLine && onLine(String(d)); };
+    p.stdout.on('data', h); p.stderr.on('data', h);
+    p.on('close', code => res({ code, tail }));
+    p.on('error', e => res({ code: -1, tail: String(e) }));
+  });
+}
+
+// file buatan Docker (root) kadang nggak kelihatan dari Windows/SMB -> longgarkan izin
+function bukaIzin(dir) {
+  if (process.platform === 'win32') return;
+  let own; try { own = fs.statSync(dir); } catch { return; }          // pemilik folder (akun NAS user) -> dipakai juga buat file baru
+  for (const f of fs.readdirSync(dir)) { const p = path.join(dir, f); try { fs.chownSync(p, own.uid, own.gid); fs.chmodSync(p, 0o666); } catch (e) { console.log('izin gagal', p, e.message); } }
+}
+
+async function download(job, item) {
+  item.status = 'download'; save();
+  const dir = path.join(ROOT, DIRS[item.folder]);
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const before = new Set(fs.readdirSync(dir));
+  const r = await run(PY, ['-m', 'yt_dlp', '--no-playlist', '--restrict-filenames',
+    '-S', 'res:1080,ext:mp4:m4a', '--merge-output-format', 'mp4', '--match-filter', 'duration<=900',
+    '-o', path.join(dir, `${stamp}_%(extractor_key)s_%(id)s.%(ext)s`),
+    '-o', 'infojson:' + path.join(ANA, '%(extractor_key)s_%(id)s'), '--write-info-json',
+    '--write-thumbnail', '--convert-thumbnails', 'jpg',
+    ...(/instagram\.com/.test(item.url) && cookieFile() ? ['--cookies', cookieFile()] : []),
+    item.url]);
+  let got = fs.readdirSync(dir).filter(f => !before.has(f) && VIDEO.test(f));
+  // cadangan IG: kalau yt-dlp gagal, coba gallery-dl (pakai cookies kalau ada), thumbnail dari frame pertama
+  if ((r.code !== 0 || !got.length) && /instagram.com/.test(item.url)) {
+    const ck = cookieFile();
+    await run(PY, ['-m', 'gallery_dl', '-D', dir, '-f', `${stamp}_Instagram_{shortcode}_{num}.{extension}`, '--filter', "extension in ('mp4', 'mov', 'webm')", ...(ck ? ['--cookies', ck] : []), item.url]);
+    got = fs.readdirSync(dir).filter(f => !before.has(f) && VIDEO.test(f));
+    for (const f of got) { const jpg = path.join(dir, path.parse(f).name + '.jpg'); if (!fs.existsSync(jpg)) await run('ffmpeg', ['-v', 'error', '-y', '-i', path.join(dir, f), '-frames:v', '1', '-q:v', '3', jpg]); }
+    if (got.length) r.code = 0;
+  }
+  if (r.code !== 0 || !got.length) { item.status = 'gagal'; item.error = r.tail.split('\n').filter(l => /ERROR/.test(l)).join('\n') || r.tail.slice(-600); save(); return; }
+  item.file = got[0]; item.status = 'analisis'; save();
+  bukaIzin(dir);
+  const out = path.join(ANA, path.parse(item.file).name);
+  await run(PY, [path.join(__dirname, 'analyze.py'), path.join(dir, item.file), out]);
+  // ringkas info.json (judul, caption, akun) ke folder analisis
+  try {
+    const id = item.file.replace(/^\d{8}_/, '').replace(/\.[^.]+$/, '');
+    const j = JSON.parse(fs.readFileSync(path.join(ANA, id + '.info.json'), 'utf8'));
+    fs.appendFileSync(path.join(out, 'info.txt'), `url: ${item.url}\njudul: ${j.title || ''}\nakun: ${j.uploader || j.channel || ''}\ncaption: ${j.description || ''}\n`);
+    fs.unlinkSync(path.join(ANA, id + '.info.json'));
+  } catch {}
+  item.status = 'siap'; save();
+}
+
+// satu antrian global: download + Whisper jalan satu per satu (RAM NAS cuma 4 GB)
+let queue = Promise.resolve();
+function processJob(job) {
+  queue = queue.then(async () => {
+    for (const it of job.items) {
+      await download(job, it);
+      if (it.status === 'siap' && it.kode) fs.appendFileSync(ARSIP, it.kode + '\n');
+    }
+    job.status = job.items.every(i => i.status === 'siap') ? 'siap' : 'sebagian gagal'; save();
+  }).catch(e => console.log('job error', e));
+}
+
+// ---------- PANTAU AKUN IG (reels baru otomatis masuk referensi) ----------
+const PANTAU = path.join(__dirname, 'pantau.json'), ARSIP = path.join(__dirname, 'pantau_arsip.txt');
+const COOKDIR = path.join(__dirname, '..', '.cookies');
+let pantau = { intervalJam: 6, akun: [{ nama: 'lebihfit' }] };
+try { pantau = JSON.parse(fs.readFileSync(PANTAU, 'utf8')); } catch {}
+const savePantau = () => fs.writeFileSync(PANTAU, JSON.stringify(pantau, null, 1));
+function cookieFile() {
+  try { const f = fs.readdirSync(COOKDIR).find(f => /\.txt$/i.test(f)); return f ? path.join(COOKDIR, f) : null; } catch { return null; }
+}
+const arsip = () => { try { return new Set(fs.readFileSync(ARSIP, 'utf8').split(/\s+/).filter(Boolean)); } catch { return new Set(); } };
+const antriKode = () => new Set(jobs.flatMap(j => j.items).filter(i => i.kode && /antri|download|analisis/.test(i.status)).map(i => i.kode));
+
+async function cekAkun(a) {
+  const ck = cookieFile();
+  a.terakhir = new Date().toISOString();
+  if (!ck) { a.status = 'gagal'; a.pesan = 'File cookies belum ada di _kit/.cookies'; savePantau(); return; }
+  a.status = 'cek'; a.pesan = ''; savePantau();
+  // gallery-dl -j = daftar semua post + metadata (JSON), tanpa download
+  const out = await new Promise(res => { let s = ''; const p = spawn(PY, ['-m', 'gallery_dl', '-j', '--cookies', ck, `https://www.instagram.com/${a.nama}/reels/`], { windowsHide: true });
+    p.stdout.on('data', d => s += d); p.on('close', () => res(s)); p.on('error', e => res(String(e))); });
+  const kode = [...new Set([...out.matchAll(/"(?:post_)?shortcode":\s*"([A-Za-z0-9_-]+)"/g)].map(m => m[1]))];
+  if (!kode.length) { const err = /"message":\s*"([^"]+)"/.exec(out); a.status = 'gagal'; a.pesan = err ? err[1] : 'Nggak ada reels kebaca (cookies kedaluwarsa?)'; savePantau(); return; }
+  const sudah = arsip(), jalan = antriKode(), baru = kode.filter(k => !sudah.has(k) && !jalan.has(k));
+  a.total = kode.length; a.baru = baru.length; a.status = 'ok'; a.pesan = baru.length ? `${baru.length} reels baru masuk antrian` : 'Nggak ada reels baru'; savePantau();
+  if (baru.length) {
+    const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: `Pantau otomatis @${a.nama}`, status: 'jalan',
+      items: baru.reverse().map(k => ({ folder: 'referensi', url: `https://www.instagram.com/reel/${k}/`, kode: k, status: 'antri' })) };
+    jobs.push(job); save(); processJob(job);
+  }
+}
+let cekJalan = false;
+async function cekSemua(paksa) {
+  if (cekJalan) return; cekJalan = true;
+  try { for (const a of pantau.akun) if (paksa || !a.terakhir || Date.now() - Date.parse(a.terakhir) >= pantau.intervalJam * 3600e3) await cekAkun(a); }
+  finally { cekJalan = false; }
+}
+setInterval(() => cekSemua(false), 15 * 60e3);            // tiap 15 menit lihat apakah sudah waktunya
+setTimeout(() => cekSemua(false), 20e3);
+
+function listFiles() {
+  const o = {};
+  for (const [k, d] of Object.entries(DIRS)) {
+    const dir = path.join(ROOT, d);
+    o[k] = fs.readdirSync(dir).filter(f => VIDEO.test(f)).map(f => {
+      const st = fs.statSync(path.join(dir, f)), an = path.join(ANA, path.parse(f).name);
+      let transkrip = ''; try { transkrip = fs.readFileSync(path.join(an, 'transkrip.txt'), 'utf8'); } catch {}
+      const base = path.parse(f).name, thumb = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => fs.existsSync(path.join(dir, t))) || null;
+      return { name: f, size: st.size, mtime: st.mtimeMs, frames: fs.existsSync(path.join(an, 'frames.jpg')), transkrip, thumb };
+    }).sort((a, b) => b.mtime - a.mtime);
+  }
+  return o;
+}
+
+function sendFile(req, res, file, type) {
+  fs.stat(file, (err, st) => {
+    if (err) { res.writeHead(404); return res.end(); }
+    const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
+    if (m) {
+      const s = m[1] ? +m[1] : 0, e = m[2] ? +m[2] : st.size - 1;
+      res.writeHead(206, { 'Content-Type': type, 'Content-Range': `bytes ${s}-${e}/${st.size}`, 'Accept-Ranges': 'bytes', 'Content-Length': e - s + 1 });
+      fs.createReadStream(file, { start: s, end: e }).pipe(res);
+    } else { res.writeHead(200, { 'Content-Type': type, 'Content-Length': st.size, 'Accept-Ranges': 'bytes' }); fs.createReadStream(file).pipe(res); }
+  });
+}
+const safeJoin = (base, name) => { const p = path.resolve(base, name); return p.startsWith(base + path.sep) ? p : null; };
+const isUrl = s => { try { return /^https?:$/.test(new URL(s).protocol); } catch { return false; } };
+
+http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  const json = (o, c = 200) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (u.pathname === '/') return sendFile(req, res, path.join(__dirname, 'index.html'), 'text/html; charset=utf-8');
+  if (u.pathname === '/api/files') return json(listFiles());
+  if (u.pathname === '/api/jobs') return json(jobs.slice(-30).reverse());
+  if (u.pathname === '/api/open' && req.method === 'POST') { if (process.platform === 'win32') spawn('explorer.exe', [ROOT], { detached: true }); return json({ ok: process.platform === 'win32' ? 1 : 0 }); }
+  if (u.pathname === '/api/izin') { const o = {}; for (const d of [ROOT, ...Object.values(DIRS).map(x => path.join(ROOT, x))]) { try { const st = fs.statSync(d); o[d] = { uid: st.uid, gid: st.gid, mode: (st.mode & 0o777).toString(8), isi: fs.readdirSync(d).slice(0, 5).map(f => { const t = fs.statSync(path.join(d, f)); return [f, t.uid, t.gid, (t.mode & 0o777).toString(8)]; }) }; } catch (e) { o[d] = String(e); } } return json(o); }
+  if (u.pathname === '/api/restart' && req.method === 'POST') { json({ ok: 1 }); return setTimeout(() => process.exit(0), 300); }   // Docker restart: unless-stopped -> jalan lagi pakai kode terbaru
+  if (u.pathname === '/api/pantau' && req.method === 'GET') return json({ ...pantau, cookies: !!cookieFile(), cekJalan });
+  if (u.pathname === '/api/pantau' && req.method === 'POST') {
+    let b = ''; req.on('data', d => b += d); req.on('end', () => {
+      let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
+      const nama = String(d.nama || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').split(/[/?]/)[0].toLowerCase();
+      if (d.aksi === 'tambah') { if (!/^[a-z0-9._]{1,30}$/.test(nama)) return json({ error: 'Nama akun IG nggak valid' }, 400); if (!pantau.akun.some(a => a.nama === nama)) pantau.akun.push({ nama }); savePantau(); }
+      else if (d.aksi === 'hapus') { pantau.akun = pantau.akun.filter(a => a.nama !== nama); savePantau(); }
+      else if (d.aksi === 'cek') cekSemua(true);
+      else if (d.aksi === 'interval') { const h = +d.jam; if (h >= 1 && h <= 168) { pantau.intervalJam = h; savePantau(); } }
+      json({ ...pantau, cookies: !!cookieFile(), cekJalan });
+    }); return;
+  }
+  if (u.pathname === '/api/job' && req.method === 'POST') {
+    let b = ''; req.on('data', d => b += d); req.on('end', () => {
+      let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
+      const raw = String(d.link || '').trim(), refs = String(d.referensi || '').split(/\s+/).filter(Boolean);
+      if (!isUrl(raw)) return json({ error: 'Link utama wajib diisi (http/https).' }, 400);
+      if (refs.some(r => !isUrl(r))) return json({ error: 'Ada link referensi yang bukan link valid.' }, 400);
+      const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
+        items: [{ folder: 'raw', url: raw, status: 'antri' }, ...refs.map(r => ({ folder: 'referensi', url: r, status: 'antri' }))] };
+      jobs.push(job); save(); processJob(job); json(job);
+    }); return;
+  }
+  let m = /^\/media\/(raw|referensi|output)\/(.+)$/.exec(u.pathname);
+  if (m) { const f = safeJoin(path.join(ROOT, DIRS[m[1]]), decodeURIComponent(m[2])); const ty = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' }[path.extname(f || '').toLowerCase()] || 'video/mp4'; return f ? sendFile(req, res, f, ty) : (res.writeHead(400), res.end()); }
+  m = /^\/frames\/(.+)$/.exec(u.pathname);
+  if (m) { const f = safeJoin(ANA, path.join(path.parse(decodeURIComponent(m[1])).name, 'frames.jpg')); return f ? sendFile(req, res, f, 'image/jpeg') : (res.writeHead(400), res.end()); }
+  res.writeHead(404); res.end('404');
+}).listen(PORT, HOST, () => console.log(`LEBIHFIT Studio jalan: http://localhost:${PORT}\nFolder: ${ROOT}`));
+
+// di NAS/Docker: pastikan downloader terbaru + gallery-dl terpasang (situs sering ganti format)
+if (process.platform !== 'win32') run(PY, ['-m', 'pip', 'install', '-q', '-U', '--break-system-packages', 'yt-dlp[default,curl-cffi]', 'gallery-dl']).then(r => console.log('pip update selesai', r.code));
+// pas nyala: buka izin file lama di raw/referensi/output biar kelihatan dari Windows
+for (const d of Object.values(DIRS)) { bukaIzin(path.join(ROOT, d)); try { fs.unlinkSync(path.join(ROOT, d, '_tes_izin.txt')); } catch {} }
+for (const d of [ROOT, __dirname, ANA]) try { fs.unlinkSync(path.join(d, '_tes_izin.txt')); } catch {}

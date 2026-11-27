@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LEBIHFIT Studio</title>
+<style>
+:root{--yl:#FFD21F;--pk:#FF4F7B;--pu:#7C66F5;--ink:#111;--paper:#FBF9F4;--mut:#6d6a63;--gr:#36C24A;--gy:#9A9A9A;--lime:#9BDB1F;--sand:#FFD98A}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--yl);color:var(--ink);font:600 15px/1.45 "Segoe UI",system-ui,sans-serif;overflow-x:hidden}
+body:before{content:"";position:fixed;left:-160px;top:140px;width:380px;height:380px;border-radius:50%;background:var(--pk);z-index:0}
+body:after{content:"";position:fixed;right:0;bottom:0;width:62vw;height:60vh;background:var(--pu);clip-path:polygon(100% 0,100% 100%,0 100%,0 30%);z-index:0}
+.phone{position:relative;z-index:1;max-width:560px;margin:36px auto;background:var(--paper);border:4px solid var(--ink);border-radius:42px;box-shadow:16px 18px 0 var(--ink);padding:26px 24px 30px;min-height:calc(100vh - 72px)}
+.b{border:3px solid var(--ink);border-radius:12px;box-shadow:4px 5px 0 var(--ink);background:#fff}
+.top{display:flex;justify-content:space-between;align-items:center}
+.ib{width:52px;height:52px;display:grid;place-items:center;cursor:pointer}.ib svg{width:26px;height:26px}
+.ib:active,.plus:active,.card:active{transform:translate(3px,4px);box-shadow:1px 1px 0 var(--ink)}
+h1{font:900 44px/1.02 "Segoe UI",system-ui,sans-serif;letter-spacing:-1.5px;margin:26px 0 20px}
+.row{display:flex;gap:12px}
+.inp{flex:1;display:flex;align-items:center;gap:10px;padding:0 14px;height:62px}
+.inp b{font-size:24px}
+.inp input{flex:1;border:0;outline:0;font:600 16px "Segoe UI",sans-serif;background:transparent;min-width:0}
+.inp .paste{cursor:pointer;opacity:.8}
+.plus{width:62px;height:62px;background:var(--yl);display:grid;place-items:center;cursor:pointer;font-size:38px;font-weight:400;padding:0}
+.more{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+.chip{font-size:13px;padding:5px 12px;cursor:pointer;box-shadow:2px 3px 0 var(--ink);border-width:2px}
+.chip.on{background:var(--ink);color:#fff}
+.extra textarea{width:100%;margin-top:10px;padding:10px 12px;font:600 14px "Segoe UI",sans-serif;min-height:64px;resize:vertical}
+.msg{margin-top:10px;font-size:14px}.err{color:#d6153f}
+h2{font-size:20px;margin:28px 0 16px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:26px 18px}
+.card{position:relative;margin-top:22px;padding:16px;min-height:160px;cursor:pointer;text-align:left;font:inherit;color:inherit}
+.card .tab{position:absolute;left:10px;top:-24px;width:52%;height:24px;border:3px solid var(--ink);border-bottom:0;border-radius:10px 10px 0 0;background:var(--c)}
+.card .tab:after{content:"";position:absolute;right:-16px;bottom:0;width:16px;height:12px;background:var(--c);border-top:3px solid var(--ink);border-right:3px solid var(--ink);border-top-right-radius:8px}
+.card .ic{width:62px;height:62px;border:3px solid var(--ink);border-radius:8px;background:var(--c);display:grid;place-items:center}.card .ic svg{width:30px;height:30px}
+.card .cnt{position:absolute;left:96px;top:20px;color:var(--mut);font-size:15px;line-height:1.5}
+.card .nm{font-size:19px;font-weight:800;margin-top:28px}
+.new{display:inline-block;background:var(--pk);color:#fff;font-size:12px;font-weight:800;padding:0 7px;border-radius:5px;margin-left:8px}
+.view{display:none}.view.on{display:block}
+.back{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;cursor:pointer;margin:22px 0 4px;font:inherit}
+.list{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+.vid{overflow:hidden}.vid video{width:100%;aspect-ratio:9/16;background:#111;display:block;border-bottom:3px solid var(--ink)}
+.vid .n{padding:8px 10px;font-size:12px;word-break:break-all}
+.vid details{padding:0 10px 10px;font-size:12px}.vid pre{white-space:pre-wrap;max-height:180px;overflow:auto;background:#f3efe6;padding:6px;border-radius:6px;font-size:11px}
+.job{padding:12px;margin-bottom:12px}
+.pill{display:inline-block;padding:0 9px;border-radius:99px;border:2px solid var(--ink);font-size:12px;font-weight:800;margin:3px 6px 3px 0}
+.s-siap{background:var(--gr);color:#fff}.s-gagal{background:var(--pk);color:#fff}.s-download,.s-analisis,.s-antri,.s-jalan{background:var(--yl)}
+.url{word-break:break-all;color:var(--mut);font-size:12px}
+.empty{color:var(--mut);padding:10px 0}
+.search{display:none;margin-top:16px;height:50px;padding:0 14px;width:100%;font:600 15px "Segoe UI",sans-serif}.search.on{display:block}
+@media(max-width:600px){.phone{margin:0;border-radius:0;border-width:0;box-shadow:none;padding:20px 16px;min-height:100vh}h1{font-size:36px}.cards{gap:24px 12px}.card .cnt{left:86px}.card .ic{width:54px;height:54px}}
+</style></head><body>
+<div class="phone">
+ <div class="top">
+  <div class="b ib" title="Buka folder 00_LEBIHFIT" onclick="fetch('/api/open',{method:'POST'})"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
+  <div style="display:flex;gap:12px">
+   <div class="b ib" title="Antrian" onclick="show('antrian')"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+   <div class="b ib" title="Cari" onclick="$('#q').classList.toggle('on');$('#q').focus()"><svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></div>
+  </div>
+ </div>
+ <input id="q" class="b search" placeholder="Cari nama file atau isi transkrip..." oninput="render()">
+
+ <section id="v-home" class="view on">
+  <h1>Kirim link.<br>Jadi video.</h1>
+  <form id="f">
+   <div class="row">
+    <label class="b inp"><b>#</b><input name="link" placeholder="Tempel link TikTok / IG / Shorts" autocomplete="off">
+     <span class="paste" title="Tempel dari clipboard" onclick="paste()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linejoin="round"><rect x="8" y="3" width="11" height="14" rx="2"/><path d="M5 7v12a2 2 0 0 0 2 2h9"/></svg></span></label>
+    <button class="b plus" title="Download & analisis">+</button>
+   </div>
+   <div class="more">
+    <span class="b chip" id="c-ref" onclick="tog('ref')">+ Link referensi (opsional)</span>
+    <span class="b chip" id="c-cat" onclick="tog('cat')">+ Catatan buat Claude</span>
+   </div>
+   <div class="extra">
+    <textarea class="b" id="x-ref" name="referensi" style="display:none" placeholder="Link referensi, boleh lebih dari satu (pisah spasi / baris baru). Kosongin kalau nggak ada."></textarea>
+    <textarea class="b" id="x-cat" name="catatan" style="display:none" placeholder="Mau dibikin kayak apa? Contoh: versi Bangfit, 30 detik, gaya kayak referensi."></textarea>
+   </div>
+   <div id="msg" class="msg"></div>
+  </form>
+  <h2>Folder Gue</h2>
+  <div class="cards" id="cards"></div>
+ </section>
+
+ <section id="v-folder" class="view">
+  <button class="b back" onclick="show('home')">← Kembali</button>
+  <h2 id="ft" style="margin-top:14px"></h2>
+  <div class="list" id="list"></div>
+ </section>
+
+ <section id="v-pantau" class="view">
+  <button class="b back" onclick="show('home')">← Kembali</button>
+  <h2 style="margin-top:14px">Pantau akun IG</h2>
+  <p style="margin:-6px 0 14px;color:var(--mut);font-size:14px">Reels baru dari akun di bawah otomatis masuk folder <b>referensi</b> (video + thumbnail), lalu dibaca.</p>
+  <div id="ck" class="b job"></div>
+  <div class="row" style="margin:14px 0">
+   <label class="b inp" style="height:52px"><b>@</b><input id="pn" placeholder="nama akun IG" autocomplete="off"></label>
+   <button class="b plus" style="height:52px;width:52px;font-size:30px" onclick="pantau('tambah',$('#pn').value)">+</button>
+  </div>
+  <div id="pl"></div>
+  <div class="more" style="margin-top:6px">
+   <span class="b chip" onclick="pantau('cek')">↻ Cek sekarang</span>
+   <span class="b chip">Cek tiap <select id="pi" onchange="pantau('interval',null,this.value)" style="font:inherit;border:0;background:transparent"></select></span>
+  </div>
+ </section>
+
+ <section id="v-antrian" class="view">
+  <button class="b back" onclick="show('home')">← Kembali</button>
+  <h2 style="margin-top:14px">Antrian</h2>
+  <div id="jobs"></div>
+ </section>
+</div>
+<script>
+const $=s=>document.querySelector(s);let files={},jobs=[],cur='raw',view='home';
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const IC={
+ raw:'<svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>',
+ referensi:'<svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linejoin="round"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3zM21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/></svg>',
+ output:'<svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
+ antrian:'<svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'};
+IC.pantau='<svg viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="2.2" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="#111"/></svg>';
+const FOLD=[['raw','Raw','var(--gy)','dari link TT / IG / Shorts'],['referensi','Referensi','var(--sand)','gaya yang mau ditiru'],['output','Output','var(--gr)','hasil edit'],['antrian','Antrian','var(--pu)','status download'],['pantau','Pantau IG','var(--pk)','reels baru otomatis']];
+let P={akun:[],intervalJam:6,cookies:false};
+async function pantau(aksi,nama,jam){try{const r=await fetch('/api/pantau',{method:'POST',body:JSON.stringify({aksi,nama,jam})});const j=await r.json();if(!r.ok)return alert(j.error);P=j;if(aksi==='tambah')$('#pn').value='';render();if(aksi==='cek')setTimeout(load,1500);}catch{}}
+const ago=s=>{if(!s)return'belum pernah';const m=Math.round((Date.now()-Date.parse(s))/6e4);return m<1?'barusan':m<60?m+' menit lalu':Math.round(m/60)+' jam lalu';};
+function tog(k){const x=$('#x-'+k),c=$('#c-'+k),on=x.style.display==='none';x.style.display=on?'block':'none';c.classList.toggle('on',on);if(on)x.focus();}
+async function paste(){try{$('[name=link]').value=(await navigator.clipboard.readText()).trim();}catch{$('[name=link]').focus();}}
+function show(v,f){view=v;if(f)cur=f;document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+(v==='folder'?'folder':v)));render();scrollTo(0,0);}
+$('#f').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const m=$('#msg');
+ if(!d.link.trim()){m.className='msg err';m.textContent='Tempel link-nya dulu.';return;}
+ m.className='msg';m.textContent='Mengirim...';
+ try{const r=await fetch('/api/job',{method:'POST',body:JSON.stringify(d)});const j=await r.json();if(!r.ok)throw new Error(j.error||'gagal');
+  m.textContent='✓ Masuk antrian. Download + baca video jalan di belakang.';e.target.reset();['ref','cat'].forEach(k=>{$('#x-'+k).style.display='none';$('#c-'+k).classList.remove('on')});load();}
+ catch(x){m.className='msg err';m.textContent=x.message;}};
+async function load(){
+ try{[jobs,files,P]=await Promise.all([fetch('/api/jobs').then(r=>r.json()),fetch('/api/files').then(r=>r.json()),fetch('/api/pantau').then(r=>r.json())]);render();}
+ catch{$('#msg').className='msg err';$('#msg').textContent='Server mati. Buka lewat shortcut LEBIHFIT Studio.';}}
+const busy=()=>jobs.some(j=>j.items.some(i=>/antri|download|analisis/.test(i.status)));
+function q(){return $('#q').classList.contains('on')?$('#q').value.trim().toLowerCase():'';}
+function render(){
+ const run=jobs.filter(j=>j.items.some(i=>/antri|download|analisis/.test(i.status))).length;
+ $('#cards').innerHTML=FOLD.map(([k,n,c,d])=>{const cnt=k==='antrian'?`${jobs.length} job${run?`<br>${run} jalan`:''}`:k==='pantau'?`${P.akun.length} akun<br><span style="font-size:13px">${P.cookies?'cookies ✓':'cookies belum ada'}</span>`:`${(files[k]||[]).length} video<br><span style="font-size:13px">${d}</span>`;
+  const isNew=FOLD.findIndex(x=>x[0]===k)<3&&(files[k]||[]).some(v=>Date.now()-v.mtime<864e5);
+  return `<button class="b card" style="--c:${c}" onclick="show('${k==='antrian'||k==='pantau'?k:'folder'}','${k}')"><span class="tab"></span><div class="ic">${IC[k]}</div><div class="cnt">${cnt}</div><div class="nm">${n}${isNew?'<span class="new">BARU</span>':''}</div></button>`;}).join('');
+ if(view==='folder'){const s=q();const L=(files[cur]||[]).filter(v=>!s||v.name.toLowerCase().includes(s)||v.transkrip.toLowerCase().includes(s));
+  $('#ft').textContent=FOLD.find(x=>x[0]===cur)[1]+` (${L.length})`;
+  $('#list').innerHTML=L.length?L.map(v=>`<div class="b vid"><video src="/media/${cur}/${encodeURIComponent(v.name)}" ${v.thumb?`poster="/media/${cur}/${encodeURIComponent(v.thumb)}"`:''} controls preload="metadata"></video><div class="n">${esc(v.name)}<br><span style="color:var(--mut)">${(v.size/1048576).toFixed(1)} MB${v.thumb?` · <a href="/media/${cur}/${encodeURIComponent(v.thumb)}" target="_blank">🖼 thumbnail</a>`:' · tanpa thumbnail'}</span></div>${v.transkrip||v.frames?`<details><summary>Hasil baca</summary>${v.frames?`<img src="/frames/${encodeURIComponent(v.name)}" style="width:100%;margin:6px 0">`:''}<pre>${esc(v.transkrip)}</pre></details>`:''}</div>`).join(''):'<div class="empty">Masih kosong.</div>';}
+ if(view==='pantau'){
+  $('#ck').innerHTML=P.cookies?'<span class="pill s-siap">cookies ✓</span> Login IG kebaca. Cookies bisa kedaluwarsa, export ulang kalau statusnya gagal.'
+   :'<span class="pill s-gagal">cookies belum ada</span> Export pakai ekstensi <b>Get cookies.txt LOCALLY</b> di instagram.com, simpan ke <code>00_LEBIHFIT\\_kit\\.cookies\\</code>';
+  $('#pl').innerHTML=P.akun.length?P.akun.map(a=>`<div class="b job" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>@${esc(a.nama)}</b> ${a.status?`<span class="pill s-${a.status==='ok'?'siap':a.status==='cek'?'download':'gagal'}">${a.status==='cek'?'lagi cek':a.status}</span>`:''}<div class="url">dicek ${ago(a.terakhir)}${a.total!=null?` · ${a.total} reels`:''}${a.pesan?` · ${esc(a.pesan)}`:''}</div></div><span class="b chip" onclick="if(confirm('Berhenti pantau @${esc(a.nama)}?'))pantau('hapus','${esc(a.nama)}')">✕</span></div>`).join(''):'<div class="empty">Belum ada akun.</div>';
+  $('#pi').innerHTML=[1,3,6,12,24].map(h=>`<option value="${h}" ${h==P.intervalJam?'selected':''}>${h} jam</option>`).join('');}
+ if(view==='antrian'){$('#jobs').innerHTML=jobs.length?jobs.map(j=>`<div class="b job"><b>${new Date(j.dibuat).toLocaleString('id-ID')}</b> <span class="pill s-${j.status.split(' ').pop()}">${esc(j.status)}</span>${j.catatan?`<div style="margin:4px 0">📝 ${esc(j.catatan)}</div>`:''}${j.items.map(i=>`<div><span class="pill s-${i.status}">${i.folder}: ${i.status}</span><span class="url">${esc(i.url)}</span>${i.error?`<div class="err" style="font-size:12px">${esc(i.error)}</div>`:''}</div>`).join('')}</div>`).join(''):'<div class="empty">Belum ada.</div>';}
+}
+load();setInterval(()=>{if(busy())load();},3000);
+</script>
+</body></html>
