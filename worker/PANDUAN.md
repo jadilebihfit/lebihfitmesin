@@ -40,7 +40,7 @@ LCFG.job={th:'dark',l1:'OTOT GAK TUMBUH?',l2:'CEK TIDUR LO!',m:'tumbuhnya pas is
 `l1` baris atas (putih), `l2` baris bawah (kuning, paling menjual), `m` tulisan tangan kecil, `a` teks kecil + panah, `pose` objek pose (BP.cross, BP.hip, atau `{a1L,a2L,a1R,a2R}`), `icon` fungsi ikon di kanan atas, `k` skala ikon (0.8–1.6).
 
 ### `meta.json`
-`{"slug":"tidur_otot","judul":"Otot gak tumbuh? Cek tidur lo","musik":null}` — slug huruf kecil_underscore (jadi nama file output). `musik`: `{"file":"aset/xxx.mp3","volume":0.12}` kalau ada aset audio yang prompt-nya minta jadi musik latar, selain itu `null`.
+`{"slug":"tidur_otot","judul":"Otot gak tumbuh? Cek tidur lo","musik":null}` — slug huruf kecil_underscore. `judul` jadi nama folder + file output (`output/<tanggal> <judul>/`), jadi bikin singkat, jelas, tanpa emoji. `musik`: `{"file":"aset/xxx.mp3","volume":0.12}` kalau ada aset audio yang prompt-nya minta jadi musik latar, selain itu `null`.
 
 ### `naskah.txt` (hanya kalau diminta: sumber dari link orang lain)
 Tulis ulang isinya jadi naskah narasi @lebihfit **orisinal** (jangan menyalin kalimat), 25–40 detik (±70–100 kata), satu paragraf, angka ditulis huruf ("tujuh"), diakhiri ajakan komen. Tanpa emoji, tanpa judul.

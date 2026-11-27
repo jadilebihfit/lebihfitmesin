@@ -31,7 +31,25 @@ function run(cmd, args, onLine) {
 function bukaIzin(dir) {
   if (process.platform === 'win32') return;
   let own; try { own = fs.statSync(dir); } catch { return; }          // pemilik folder (akun NAS user) -> dipakai juga buat file baru
-  for (const f of fs.readdirSync(dir)) { const p = path.join(dir, f); try { fs.chownSync(p, own.uid, own.gid); fs.chmodSync(p, 0o666); } catch (e) { console.log('izin gagal', p, e.message); } }
+  for (const f of fs.readdirSync(dir)) { const p = path.join(dir, f); try { const folder = fs.statSync(p).isDirectory(); fs.chownSync(p, own.uid, own.gid); fs.chmodSync(p, folder ? 0o777 : 0o666); if (folder && dir === path.join(ROOT, 'output')) bukaIzin(p); } catch (e) { console.log('izin gagal', p, e.message); } }
+}
+// output/<judul>/<judul>.mp4 + .jpg  — nama folder dari judul, aman buat Windows
+const namaJudul = n => String(n || 'video').replace(/[<>:"/\\|?*\x00-\x1f]+/g, '').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 90) || 'video';
+// daftar video di output: tiap subfolder 1 video (+ file lama yang masih lepas di output/)
+function daftarOutput() {
+  const dir = path.join(ROOT, 'output'), L = [];
+  for (const f of fs.readdirSync(dir)) {
+    const p = path.join(dir, f); let st; try { st = fs.statSync(p); } catch { continue; }
+    if (st.isDirectory()) {
+      const isi = fs.readdirSync(p), v = isi.find(x => VIDEO.test(x)); if (!v) continue;
+      const base = path.parse(v).name, th = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => isi.includes(t)) || isi.find(x => IMG.test(x));
+      L.push({ name: f + '/' + v, judul: f, thumb: th ? f + '/' + th : null, size: fs.statSync(path.join(p, v)).size, mtime: fs.statSync(path.join(p, v)).mtimeMs });
+    } else if (VIDEO.test(f)) {
+      const base = path.parse(f).name, th = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => fs.existsSync(path.join(dir, t)));
+      L.push({ name: f, thumb: th || null, size: st.size, mtime: st.mtimeMs });
+    }
+  }
+  return L.sort((a, b) => b.mtime - a.mtime);
 }
 
 async function download(job, item) {
@@ -137,6 +155,7 @@ setTimeout(() => cekSemua(false), 20e3);
 function listFiles() {
   const o = {};
   for (const [k, d] of Object.entries(DIRS)) {
+    if (k === 'output') { o.output = daftarOutput().map(v => ({ ...v, frames: false, transkrip: '', audio: false })); continue; }
     const dir = path.join(ROOT, d);
     o[k] = fs.readdirSync(dir).filter(MEDIA).map(f => {
       const st = fs.statSync(path.join(dir, f)), an = path.join(ANA, path.parse(f).name);
@@ -188,7 +207,7 @@ function bahan(job) {
     referensiJob: job.items.filter(i => i.folder === 'referensi' && i.file).map(i => bacaAnalisis(i.file)),
     referensiSemua: fs.readdirSync(refDir).filter(MEDIA).slice(-12).map(bacaAnalisis),
     aset: (job.aset || []).map(a => ({ ...a, jenis: IMG.test(a.file) ? 'gambar' : AUDIO.test(a.file) ? 'audio' : VIDEO.test(a.file) ? 'video' : 'file' })),
-    outputSebelumnya: fs.readdirSync(outDir).filter(f => VIDEO.test(f)).map(f => ({ file: f, thumb: fs.existsSync(path.join(outDir, path.parse(f).name + '.jpg')) ? path.parse(f).name + '.jpg' : null })),
+    outputSebelumnya: daftarOutput().reverse().map(v => ({ file: v.judul || v.name, thumb: v.thumb })),
   };
 }
 const namaAman = n => String(n || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+/, '').slice(-80) || 'file';
@@ -229,22 +248,26 @@ http.createServer((req, res) => {
     }); return;
   }
   if (u.pathname === '/api/upload' && req.method === 'POST') {          // body = isi file mentah; ?ke=aset|raw&nama=...
-    const kk = u.searchParams.get('ke'), ke = kk === 'aset' ? ASET : kk === 'output' ? path.join(ROOT, 'output') : path.join(ROOT, 'raw');
+    const kk = u.searchParams.get('ke'), sub = kk === 'output' && u.searchParams.get('folder') ? namaJudul(u.searchParams.get('folder')) : '';
+    const ke = kk === 'aset' ? ASET : kk === 'output' ? path.join(ROOT, 'output', sub) : path.join(ROOT, 'raw');
+    if (sub) fs.mkdirSync(ke, { recursive: true });
     const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
-    const nama = (kk === 'output' ? '' : stamp + '_') + namaAman(u.searchParams.get('nama')), tujuan = path.join(ke, nama);
+    const nama = kk === 'output' ? (sub ? namaJudul(path.parse(u.searchParams.get('nama') || '').name) + path.extname(namaAman(u.searchParams.get('nama'))) : namaAman(u.searchParams.get('nama'))) : stamp + '_' + namaAman(u.searchParams.get('nama'));
+    const tujuan = path.join(ke, nama);
     const w = fs.createWriteStream(tujuan); let n = 0, putus = false;
     req.on('data', d => { n += d.length; if (n > 4e9 && !putus) { putus = true; req.destroy(); w.destroy(); fs.rm(tujuan, () => {}); } });
     req.pipe(w);
-    w.on('finish', () => { if (!putus) { bukaIzin(ke); json({ file: nama, size: n }); } });
+    w.on('finish', () => { if (!putus) { bukaIzin(sub ? path.join(ROOT, 'output') : ke); json({ file: sub ? sub + '/' + nama : nama, size: n }); } });
     w.on('error', e => json({ error: e.message }, 500));
     return;
   }
   if (u.pathname === '/api/kerja' && req.method === 'GET') {          // pekerja PC minta tugas berikutnya
     pekerja = { terakhir: Date.now(), nama: u.searchParams.get('nama') || 'PC' };
-    for (const j of jobs) if (j.video && j.video.status === 'proses' && Date.now() - (j.video.mulai || 0) > 3 * 3600e3) j.video = { status: 'antri', pesan: 'diulang (pekerja lama nggak lapor)' };
+    const baru = u.searchParams.get('baru') === '1';                  // pekerja baru nyala: tugas lamanya pasti putus
+    for (const j of jobs) if (j.video && j.video.status === 'proses' && ((baru && j.video.pekerja === pekerja.nama) || Date.now() - (j.video.mulai || 0) > 3 * 3600e3)) j.video = { status: 'antri', pesan: 'diulang (pekerja sempat mati)' };
     const j = jobs.find(j => j.video && j.video.status === 'antri' && j.items.some(i => i.folder === 'raw' && i.status === 'siap' && i.file));
     if (!j) return json({ tugas: null });
-    j.video = { status: 'proses', tahap: 'mulai', mulai: Date.now() }; save();
+    j.video = { status: 'proses', tahap: 'mulai', mulai: Date.now(), pekerja: pekerja.nama }; save();
     return json({ tugas: bahan(j) });
   }
   if (u.pathname === '/api/kerja' && req.method === 'POST') {         // pekerja lapor progres / hasil
@@ -284,6 +307,11 @@ http.createServer((req, res) => {
     let b = ''; req.on('data', d => b += d); req.on('end', () => {
       let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
       if (!DIRS[d.folder]) return json({ error: 'folder salah' }, 400);
+      if (d.folder === 'output' && String(d.file || '').includes('/')) {   // output/<judul>/ -> hapus satu folder
+        const sub = safeJoin(path.join(ROOT, 'output'), String(d.file).split('/')[0]);
+        if (!sub || !fs.existsSync(sub)) return json({ error: 'Folder nggak ketemu' }, 404);
+        fs.rmSync(sub, { recursive: true, force: true }); return json({ ok: 1 });
+      }
       const dir = path.join(ROOT, DIRS[d.folder]), f = safeJoin(dir, path.basename(String(d.file || '')));
       if (!f || !MEDIA(f) || !fs.existsSync(f)) return json({ error: 'File nggak ketemu' }, 404);
       if (jobs.some(j => j.items.some(i => i.file === path.basename(f) && /download|analisis/.test(i.status)) || (j.video && j.video.status === 'proses' && j.items.some(i => i.file === path.basename(f)))))

@@ -70,6 +70,14 @@ h2{font-size:20px;margin:28px 0 16px}
 .kirim{margin-top:14px;width:100%;height:56px;background:var(--yl);font:900 18px "Segoe UI",sans-serif;cursor:pointer}
 .bar{height:8px;border:2px solid var(--ink);border-radius:99px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gr);width:0}
 .search{display:none;margin-top:16px;height:50px;padding:0 14px;width:100%;font:600 15px "Segoe UI",sans-serif}.search.on{display:block}
+.fold{position:relative;margin-top:18px;cursor:pointer;overflow:visible;text-align:left;font:inherit;color:inherit;padding:0}
+.fold:active{transform:translate(3px,4px);box-shadow:1px 1px 0 var(--ink)}
+.fold .tab{position:absolute;left:10px;top:-18px;width:46%;height:18px;border:3px solid var(--ink);border-bottom:0;border-radius:9px 9px 0 0;background:var(--gr)}
+.fold .cov{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;object-position:top;border-bottom:3px solid var(--ink);border-radius:9px 9px 0 0;background:#222}
+.fold .n{padding:10px}
+.fold .t{font-weight:800;font-size:14px;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-transform:capitalize}
+.fold .m{color:var(--mut);font-size:12px;margin-top:2px}
+.isi img.th{width:100%;aspect-ratio:9/16;object-fit:cover;display:block;border-bottom:3px solid var(--ink);background:#111}
 @media(max-width:600px){.phone{margin:0;border-radius:0;border-width:0;box-shadow:none;padding:20px 16px;min-height:100vh}h1{font-size:36px}.cards{gap:24px 12px}.card .cnt{left:86px}.card .ic{width:54px;height:54px}}
 </style></head><body>
 <div class="phone">
@@ -115,7 +123,7 @@ h2{font-size:20px;margin:28px 0 16px}
  </section>
 
  <section id="v-folder" class="view">
-  <button class="b back" onclick="show('home')">← Kembali</button>
+  <button class="b back" onclick="kembali()">← Kembali</button>
   <h2 id="ft" style="margin-top:14px"></h2>
   <div class="list" id="list"></div>
   <div id="asetv"></div>
@@ -160,7 +168,10 @@ async function pantau(aksi,nama,jam){try{const r=await fetch('/api/pantau',{meth
 const ago=s=>{if(!s)return'belum pernah';const m=Math.round((Date.now()-Date.parse(s))/6e4);return m<1?'barusan':m<60?m+' menit lalu':Math.round(m/60)+' jam lalu';};
 function tog(k){const x=$('#x-'+k),c=$('#c-'+k),on=x.style.display==='none';x.style.display=on?'block':'none';c.classList.toggle('on',on);if(on)x.focus();}
 async function paste(){try{$('[name=link]').value=(await navigator.clipboard.readText()).trim();}catch{$('[name=link]').focus();}}
-function show(v,f){view=v;if(f)cur=f;document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+(v==='folder'?'folder':v)));render();scrollTo(0,0);}
+let sub=null;   // folder output yang lagi dibuka
+function buka(j){sub=j;render();scrollTo(0,0);}
+function kembali(){if(sub){sub=null;render();scrollTo(0,0);}else show('home');}
+function show(v,f){view=v;if(f)cur=f;sub=null;document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+(v==='folder'?'folder':v)));render();scrollTo(0,0);}
 // ---- sumber narasi: link / upload video / upload audio ----
 let mode='link',ASETS=[];
 document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));
@@ -201,17 +212,28 @@ const tgl=ms=>new Date(ms).toLocaleDateString('id-ID',{day:'numeric',month:'shor
 const sumber=u=>{if(!u)return'';if(/^upload: /.test(u))return'📤 upload';try{const x=new URL(u);const k=x.hostname.replace('www.','').split('.')[0];const h=(/@[^/]+/.exec(x.pathname)||[''])[0];return({tiktok:'TikTok',instagram:'Instagram',youtube:'YouTube',youtu:'YouTube'}[k]||k)+(h?' '+h:'');}catch{return u.length>40?u.slice(0,40)+'…':u;}};
 function kartu(v){const src='/media/'+cur+'/'+encodeURIComponent(v.name),th=v.thumb?'/media/'+cur+'/'+encodeURIComponent(v.thumb):'';
  const media=v.audio?'<div class="aud">🎙</div><audio src="'+src+'" controls preload="none"></audio>':'<video src="'+src+'" '+(th?'poster="'+th+'"':'')+' controls preload="metadata"></video>';
- return '<div class="b vid">'+media+'<div class="n"><div class="t" title="'+esc(v.name)+'">'+esc(rapiNama(v.name))+'</div><div class="m">'+tgl(v.mtime)+' · '+(v.size/1048576).toFixed(1)+' MB'+(v.audio?' · audio':'')+'</div>'+
+ return '<div class="b vid">'+media+'<div class="n"><div class="t" title="'+esc(v.name)+'">'+(v.judul?'📁 '+esc(v.judul):esc(rapiNama(v.name)))+'</div><div class="m">'+tgl(v.mtime)+' · '+(v.size/1048576).toFixed(1)+' MB'+(v.audio?' · audio':'')+'</div>'+
  '<div class="aksi"><a class="b mini" href="'+src+'" download title="Unduh">⬇</a>'+(th?'<a class="b mini" href="'+th+'" target="_blank" title="Thumbnail">🖼</a>':'')+
  (cur!=='output'?'<span class="b mini kuning" onclick="bikin(\''+cur+'\',\''+esc(v.name)+'\')" title="Bikin video dari ini">🎬 Bikin</span>':'')+
  '<span class="b mini merah" onclick="hapus(\''+cur+'\',\''+esc(v.name)+'\')" title="Hapus">🗑</span></div></div>'+
  (v.transkrip||v.frames?'<details><summary>Hasil baca</summary>'+(v.frames?'<img src="/frames/'+encodeURIComponent(v.name)+'" style="width:100%;margin:6px 0">':'')+'<pre>'+esc(v.transkrip)+'</pre></details>':'')+'</div>';}
+// output: 1 kartu = 1 folder (sampul = thumbnail), klik -> isi folder
+function kartuFolder(v){if(!v.judul)return kartu(v);const th=v.thumb?'/media/output/'+encodeURIComponent(v.thumb):'';
+ return '<button class="b fold" data-j="'+esc(v.judul)+'" onclick="buka(this.dataset.j)"><span class="tab"></span>'+(th?'<img class="cov" src="'+th+'" loading="lazy">':'<div class="cov"></div>')+
+ '<div class="n"><div class="t">📁 '+esc(v.judul)+'</div><div class="m">'+tgl(v.mtime)+' · 2 file</div></div></button>';}
+function isiFolder(v){const src='/media/output/'+encodeURIComponent(v.name),th=v.thumb?'/media/output/'+encodeURIComponent(v.thumb):'';const nm=s=>esc(s.split('/').pop());
+ return '<div class="b vid isi"><video src="'+src+'" '+(th?'poster="'+th+'"':'')+' controls preload="metadata"></video><div class="n"><div class="t" style="text-transform:none">🎬 '+nm(v.name)+'</div><div class="m">Video · '+(v.size/1048576).toFixed(1)+' MB</div>'+
+  '<div class="aksi"><a class="b mini kuning" href="'+src+'" download>⬇ Unduh video</a></div></div></div>'+
+  (th?'<div class="b vid isi"><a href="'+th+'" target="_blank"><img class="th" src="'+th+'"></a><div class="n"><div class="t" style="text-transform:none">🖼 '+nm(v.thumb)+'</div><div class="m">Thumbnail</div>'+
+  '<div class="aksi"><a class="b mini kuning" href="'+th+'" download>⬇ Unduh thumbnail</a></div></div></div>':'');}
+async function hapusFolder(){if(!sub||!confirm('Hapus folder "'+sub+'"?\nVideo + thumbnail di dalamnya ikut kehapus.'))return;const v=(files.output||[]).find(x=>x.judul===sub);if(!v)return;
+ const r=await fetch('/api/hapus',{method:'POST',body:JSON.stringify({folder:'output',file:v.name})});const j=await r.json();if(!r.ok)return alert(j.error||'gagal');sub=null;load();}
 function kartuJob(j){const st=s=>s==='siap'?'siap':/gagal/.test(s)?'gagal':'download';const v=j.video;
  let o='<div class="b job"><div class="jh"><span class="pill s-'+st(j.status)+'">'+esc(j.status)+'</span><span class="jt">'+tgl(Date.parse(j.dibuat))+'</span><span style="flex:1"></span>'+
   (v&&/siap|gagal/.test(v.status)?'<span class="b mini" onclick="ulang(\''+j.id+'\')" title="Bikin ulang video">↻</span>':'')+
   (!/jalan/.test(j.status)&&!(v&&/proses/.test(v.status))?'<span class="b mini merah" onclick="hapusJob(\''+j.id+'\')" title="Hapus dari antrian">🗑</span>':'')+'</div>';
  if(v){o+='<div class="jv"><span class="pill s-'+st(v.status)+'">🎬 '+esc(v.status)+(v.status==='proses'&&v.tahap?' · '+esc(v.tahap):'')+'</span>'+
-  (v.hasil?' <a href="/media/output/'+encodeURIComponent(v.hasil)+'.mp4" target="_blank"><b>'+esc(v.pesan||rapiNama(v.hasil+'.mp4'))+'</b></a>':'')+'</div>';
+  (v.hasil?' <a href="/media/output/'+encodeURIComponent(/^\d{8}_lebihfit_/.test(v.hasil)?v.hasil+'.mp4':v.hasil+'/'+v.hasil+'.mp4')+'" target="_blank"><b>'+esc(v.pesan||v.hasil)+'</b></a>':'')+'</div>';
   if(v.status==='antri'&&!PK.online)o+='<div class="url">nunggu pekerja PC nyala</div>';
   if(v.pesan&&!v.hasil)o+='<div class="'+(v.status==='gagal'?'err':'url')+'" style="font-size:12px">'+esc(v.pesan)+'</div>';}
  if(j.catatan)o+='<div class="jc">📝 '+esc(j.catatan)+'</div>';
@@ -226,8 +248,11 @@ function render(){
   const isNew=FOLD.findIndex(x=>x[0]===k)<3&&(files[k]||[]).some(v=>Date.now()-v.mtime<864e5);
   return `<button class="b card" style="--c:${c}" onclick="show('${k==='antrian'||k==='pantau'?k:'folder'}','${k}')"><span class="tab"></span><div class="ic">${IC[k]}</div><div class="cnt">${cnt}</div><div class="nm">${n}${isNew?'<span class="new">BARU</span>':''}</div></button>`;}).join('');
  if(view==='folder'){const s=q();const L=(files[cur]||[]).filter(v=>!s||v.name.toLowerCase().includes(s)||v.transkrip.toLowerCase().includes(s));
-  $('#ft').textContent=FOLD.find(x=>x[0]===cur)[1]+` (${L.length})`;
-  $('#list').h=L.length?L.map(kartu).join(''):'<div class="empty">Masih kosong.</div>';
+  const V=cur==='output'&&sub?(files.output||[]).find(x=>x.judul===sub):null;if(sub&&!V)sub=null;
+  if(V){$('#ft').innerHTML='📁 '+esc(V.judul)+' <span class="b mini merah" style="vertical-align:middle;margin-left:6px" onclick="hapusFolder()" title="Hapus folder">🗑</span>';$('#ft')._h=null;
+   $('#list').h=isiFolder(V);}
+  else{$('#ft').textContent=FOLD.find(x=>x[0]===cur)[1]+` (${L.length})`;$('#ft')._h=null;
+   $('#list').h=L.length?L.map(cur==='output'?kartuFolder:kartu).join(''):'<div class="empty">Masih kosong.</div>';}
   $('#asetv').h=cur!=='raw'?'':`<h2>Aset (${(files.aset||[]).length})</h2>`+((files.aset||[]).length?(files.aset).map(a=>{const src='/media/raw/aset/'+encodeURIComponent(a.name);const pv=a.jenis==='gambar'?`<img src="${src}">`:a.jenis==='video'?`<video src="${src}" muted preload="metadata"></video>`:a.jenis==='audio'?'🎵':'📄';
    return `<div class="b aset"><a class="pv" href="${src}" target="_blank">${pv}</a><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="font-size:12px;display:flex;justify-content:space-between"><b>${esc(a.name)}</b><span class="x" onclick="asetAksi('${esc(a.name)}',null,1)">✕</span></div><textarea placeholder="Prompt buat aset ini" onchange="asetAksi('${esc(a.name)}',this.value)">${esc(a.prompt)}</textarea></div></div>`;}).join(''):'<div class="empty">Belum ada aset. Tambah lewat tombol + Aset di halaman depan.</div>');}
  if(view==='pantau'){

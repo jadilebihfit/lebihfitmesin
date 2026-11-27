@@ -32,9 +32,11 @@ const durasi = async f => +(await run('ffprobe', ['-v', 'error', '-show_entries'
 const enc = s => encodeURIComponent(s);
 
 async function loop() {
+  let baru = true;   // panggilan pertama: minta NAS antri-ulang tugas kita yang putus waktu pekerja mati
   for (;;) {
     try {
-      const { tugas } = await api('/api/kerja?nama=' + enc(os.hostname()));
+      const { tugas } = await api('/api/kerja?nama=' + enc(os.hostname()) + (baru ? '&baru=1' : ''));
+      baru = false;
       if (tugas) await proses(tugas).catch(async e => { log('GAGAL', tugas.id, e.stack || e); await lapor(tugas.id, 'gagal', '', { pesan: String(e.message || e).slice(0, 400) }); });
     } catch (e) { log('NAS nggak bisa dihubungi:', e.message); }
     await new Promise(r => setTimeout(r, 30e3));
@@ -131,7 +133,7 @@ async function proses(tg) {
   for (const a of tg.aset) await unduh('/media/raw/aset/' + enc(a.file), path.join(dir, 'aset', a.file));
   const refs = [...tg.referensiJob, ...tg.referensiSemua.filter(r => !tg.referensiJob.some(x => x.file === r.file))];
   for (const r of refs.filter(r => r.frames).slice(0, 6)) await unduh('/frames/' + enc(r.file), path.join(dir, 'ref', path.parse(r.file).name + '.jpg')).catch(() => {});
-  for (const o of tg.outputSebelumnya.filter(o => o.thumb).slice(-6)) await unduh('/media/output/' + enc(o.thumb), path.join(dir, 'output_sebelumnya', o.thumb)).catch(() => {});
+  for (const o of tg.outputSebelumnya.filter(o => o.thumb).slice(-6)) await unduh('/media/output/' + enc(o.thumb), path.join(dir, 'output_sebelumnya', path.basename(o.thumb))).catch(() => {});
   const B = ['# Bahan video ' + id, '', '## Catatan user', tg.catatan || '(tidak ada)', '',
     '## Narasi sumber (' + (nar.sumber === 'upload' ? 'upload user sendiri' : 'dari link: ' + nar.url) + ')', nar.info, nar.transkrip, '',
     '## Referensi untuk kiriman ini', ...(tg.referensiJob.length ? tg.referensiJob.map(r => `### ${r.file}\n${r.info}\n${r.transkrip}`) : ['(tidak ada)']), '',
@@ -200,8 +202,9 @@ async function proses(tg) {
   const rr = await run('node', [path.join(KIT, 'render.js')], { env: { PAGE: path.join(dir, 'page.html'), DUR: String(dur), OUT: frames, RW: process.env.RW || '6' }, timeout: 90 * 60e3 });
   if (rr.code !== 0) throw new Error('render gagal: ' + (rr.err || rr.out).slice(-300));
   const meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8'));
-  const slug = String(meta.slug || 'video').toLowerCase().replace(/[^a-z0-9_]+/g, '_').slice(0, 50);
-  const nama = new Date().toISOString().slice(0, 10).replace(/-/g, '') + '_lebihfit_' + slug;
+  // nama folder + file = tanggal + judul (output/<nama>/<nama>.mp4 + .jpg)
+  const judul = String(meta.judul || meta.slug || 'video').replace(/[<>:"/\\|?*\x00-\x1f]+/g, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 80) || 'video';
+  const nama = new Date().toISOString().slice(0, 10).replace(/-/g, '') + ' ' + judul;
   const mp4 = path.join(dir, nama + '.mp4');
   const musik = meta.musik && meta.musik.file && fs.existsSync(path.join(dir, meta.musik.file)) ? path.join(dir, meta.musik.file) : null;
   const fa = ['-v', 'error', '-y', '-framerate', '60', '-i', path.join(frames, '%05d.jpg'), '-i', narasi, ...(musik ? ['-stream_loop', '-1', '-i', musik] : [])];
@@ -212,7 +215,7 @@ async function proses(tg) {
   // upload ke output NAS + simpan resep scene
   await lapor(id, 'proses', 'upload ke output');
   for (const [f, n] of [[mp4, nama + '.mp4'], [path.join(dir, 'thumb.jpg'), nama + '.jpg']]) {
-    const r = await fetch(`${NAS}/api/upload?ke=output&nama=${enc(n)}`, { method: 'POST', body: fs.readFileSync(f) });
+    const r = await fetch(`${NAS}/api/upload?ke=output&folder=${enc(nama)}&nama=${enc(n)}`, { method: 'POST', body: fs.readFileSync(f) });
     if (!r.ok) throw new Error('upload gagal ' + n);
   }
   const resep = path.join(KIT, 'hasil', nama); fs.mkdirSync(resep, { recursive: true });
