@@ -43,10 +43,15 @@ async function download(job, item) {
     '-S', 'res:1080,ext:mp4:m4a', '--merge-output-format', 'mp4', '--match-filter', 'duration<=900', '--match-filter', '!duration',
     '-o', path.join(dir, `${stamp}_%(extractor_key)s_%(id)s.%(ext)s`),
     '-o', 'infojson:' + path.join(ANA, '%(extractor_key)s_%(id)s'), '--write-info-json',
-    '--write-thumbnail', '--convert-thumbnails', 'jpg',
+    '--write-thumbnail', '--convert-thumbnails', 'jpg', '--print', 'after_move:filepath', '--no-simulate',
     ...(/instagram\.com/.test(item.url) && cookieFile() ? ['--cookies', cookieFile()] : []),
     item.url]);
   let got = fs.readdirSync(dir).filter(f => !before.has(f) && VIDEO.test(f));
+  if (!got.length && r.code === 0) {                 // sudah pernah didownload -> pakai file yang ada
+    const p = r.tail.split(/\r?\n/).map(l => l.trim()).filter(l => VIDEO.test(l) && fs.existsSync(l)).pop()
+      || (/\[download\] (.+?) has already been downloaded/.exec(r.tail) || [])[1];
+    if (p && fs.existsSync(p) && path.dirname(path.resolve(p)) === path.resolve(dir)) got = [path.basename(p)];
+  }
   // cadangan IG: kalau yt-dlp gagal, coba gallery-dl (pakai cookies kalau ada), thumbnail dari frame pertama
   if ((r.code !== 0 || !got.length) && /instagram.com/.test(item.url)) {
     const ck = cookieFile();
@@ -64,6 +69,7 @@ async function analisa(item, dir) {
   item.status = 'analisis'; save();
   bukaIzin(dir);
   const out = path.join(ANA, path.parse(item.file).name);
+  if (item.pakaiAda && fs.existsSync(path.join(out, 'transkrip.txt'))) { item.status = 'siap'; save(); return; }
   await run(PY, [path.join(__dirname, 'analyze.py'), path.join(dir, item.file), out]);
   // ringkas info.json (judul, caption, akun) ke folder analisis
   try {
@@ -80,7 +86,7 @@ let queue = Promise.resolve();
 function processJob(job) {
   queue = queue.then(async () => {
     for (const it of job.items) {
-      if (it.upload) { it.file = it.upload; await analisa(it, path.join(ROOT, DIRS[it.folder])); } else await download(job, it);
+      if (it.upload) { it.file = it.upload; await analisa(it, path.join(ROOT, DIRS[it.asal || it.folder])); } else await download(job, it);
       if (it.status === 'siap' && it.kode) fs.appendFileSync(ARSIP, it.kode + '\n');
     }
     job.status = job.items.every(i => i.status === 'siap') ? 'siap' : 'sebagian gagal';
@@ -178,7 +184,7 @@ function bahan(job) {
   const refDir = path.join(ROOT, 'referensi'), outDir = path.join(ROOT, 'output');
   return {
     id: job.id, catatan: job.catatan, dibuat: job.dibuat,
-    narasi: nar ? { ...bacaAnalisis(nar.file), sumber: nar.upload ? 'upload' : 'link', url: nar.url, audio: AUDIO.test(nar.file) } : null,
+    narasi: nar && nar.file ? { ...bacaAnalisis(nar.file), sumber: nar.sumber || (nar.upload ? 'upload' : 'link'), url: nar.url, audio: AUDIO.test(nar.file), folder: nar.asal || 'raw' } : null,
     referensiJob: job.items.filter(i => i.folder === 'referensi' && i.file).map(i => bacaAnalisis(i.file)),
     referensiSemua: fs.readdirSync(refDir).filter(MEDIA).slice(-12).map(bacaAnalisis),
     aset: (job.aset || []).map(a => ({ ...a, jenis: IMG.test(a.file) ? 'gambar' : AUDIO.test(a.file) ? 'audio' : VIDEO.test(a.file) ? 'video' : 'file' })),
@@ -236,7 +242,7 @@ http.createServer((req, res) => {
   if (u.pathname === '/api/kerja' && req.method === 'GET') {          // pekerja PC minta tugas berikutnya
     pekerja = { terakhir: Date.now(), nama: u.searchParams.get('nama') || 'PC' };
     for (const j of jobs) if (j.video && j.video.status === 'proses' && Date.now() - (j.video.mulai || 0) > 3 * 3600e3) j.video = { status: 'antri', pesan: 'diulang (pekerja lama nggak lapor)' };
-    const j = jobs.find(j => j.video && j.video.status === 'antri');
+    const j = jobs.find(j => j.video && j.video.status === 'antri' && j.items.some(i => i.folder === 'raw' && i.status === 'siap' && i.file));
     if (!j) return json({ tugas: null });
     j.video = { status: 'proses', tahap: 'mulai', mulai: Date.now() }; save();
     return json({ tugas: bahan(j) });
@@ -254,7 +260,24 @@ http.createServer((req, res) => {
     let b = ''; req.on('data', d => b += d); req.on('end', () => {
       let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
       const j = jobs.find(j => j.id === d.id); if (!j || !j.video) return json({ error: 'job nggak ada' }, 404);
-      j.video = { status: 'antri', pesan: 'diulang manual' }; save(); json({ ok: 1 });
+      const nar = j.items.find(i => i.folder === 'raw');
+      if (nar && nar.status === 'siap' && nar.file) { j.video = { status: 'antri', pesan: 'diulang manual' }; save(); return json({ ok: 1 }); }
+      for (const i of j.items) if (i.status !== 'siap') { i.status = 'antri'; delete i.error; }
+      j.status = 'jalan'; j.video = { status: 'menunggu bahan', pesan: 'download diulang' }; save(); processJob(j); json({ ok: 1, ulangDownload: true });
+    }); return;
+  }
+  if (u.pathname === '/api/bikin' && req.method === 'POST') {          // bikin video dari video/audio yang sudah ada di raw/referensi
+    let b = ''; req.on('data', d => b += d); req.on('end', () => {
+      let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
+      const asal = d.folder === 'referensi' ? 'referensi' : 'raw', file = path.basename(String(d.file || ''));
+      if (!file || !fs.existsSync(path.join(ROOT, asal, file))) return json({ error: 'File nggak ketemu' }, 404);
+      let url = '';
+      try { url = (/^url: (.+)$/m.exec(fs.readFileSync(path.join(ANA, path.parse(file).name, 'info.txt'), 'utf8')) || [])[1] || ''; } catch {}
+      const dariLink = !!url || /_(TikTok|Youtube|Instagram)_/i.test(file);   // hasil download = suara orang lain -> tulis ulang + suara AI
+      const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
+        video: { status: 'menunggu bahan' }, aset: [],
+        items: [{ folder: 'raw', asal, url: url || (asal + '/' + file), upload: file, pakaiAda: true, sumber: dariLink ? 'link' : 'upload', status: 'antri' }] };
+      jobs.push(job); save(); tulisBrief(job); processJob(job); json(job);
     }); return;
   }
   if (u.pathname === '/api/aset' && req.method === 'POST') {          // ubah prompt / hapus aset
@@ -293,3 +316,6 @@ if (process.platform !== 'win32') run(PY, ['-m', 'pip', 'install', '-q', '-U', '
 // pas nyala: buka izin file lama di raw/referensi/output biar kelihatan dari Windows
 for (const d of Object.values(DIRS)) { bukaIzin(path.join(ROOT, d)); try { fs.unlinkSync(path.join(ROOT, d, '_tes_izin.txt')); } catch {} }
 for (const d of [ROOT, __dirname, ANA]) try { fs.unlinkSync(path.join(d, '_tes_izin.txt')); } catch {}
+
+process.on('uncaughtException', e => console.log('ERROR (server tetap jalan):', e && e.stack || e));
+process.on('unhandledRejection', e => console.log('ERROR promise (server tetap jalan):', e && e.stack || e));

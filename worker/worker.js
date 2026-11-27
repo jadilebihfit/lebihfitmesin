@@ -50,6 +50,36 @@ async function claude(dir, prompt, label) {
   return r.out;
 }
 
+// sejajarkan kata hasil Whisper (A) dengan kata naskah (B), hasil: teks pengganti per kata A (atau null)
+// DP edit-distance; 1 kata Whisper bisa = gabungan 2 kata naskah ("logak" = "lo gak") atau sebaliknya
+function sejajarkan(A, B) {
+  const ANGKA = ['nol','satu','dua','tiga','empat','lima','enam','tujuh','delapan','sembilan','sepuluh','sebelas','dua belas'];
+  const nz = s => s.toLowerCase().replace(/\d+/g, d => ANGKA[+d] ? ANGKA[+d].replace(' ', '') : d).replace(/[^a-z0-9]/g, '');
+  const mirip = (a, b) => { a = nz(a); b = nz(b); if (!a || !b) return a === b ? 1 : 0; if (a === b) return 1;
+    const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]); for (let j = 1; j <= n; j++) d[0][j] = j;
+    for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    return 1 - d[m][n] / Math.max(m, n); };
+  const m = A.length, n = B.length, INF = 1e9;
+  const C = Array.from({ length: m + 1 }, () => Array(n + 1).fill(INF)), P = Array.from({ length: m + 1 }, () => Array(n + 1).fill(null));
+  C[0][0] = 0;
+  for (let i = 0; i <= m; i++) for (let j = 0; j <= n; j++) {
+    if (C[i][j] >= INF) continue; const c = C[i][j];
+    const go = (ii, jj, cost, op) => { if (ii <= m && jj <= n && c + cost < C[ii][jj]) { C[ii][jj] = c + cost; P[ii][jj] = [i, j, op]; } };
+    if (i < m && j < n) go(i + 1, j + 1, 1 - mirip(A[i], B[j]), '1:1');
+    if (i < m && j + 1 < n) go(i + 1, j + 2, 1.15 - mirip(A[i], B[j] + B[j + 1]), '1:2');
+    if (i + 1 < m && j < n) go(i + 2, j + 1, 1.15 - mirip(A[i] + A[i + 1], B[j]), '2:1');
+    if (i < m) go(i + 1, j, 1, 'del');
+    if (j < n) go(i, j + 1, 1, 'ins');
+  }
+  const out = Array(m).fill(null); let i = m, j = n;
+  while (i > 0 || j > 0) { const p = P[i][j]; if (!p) break; const [pi, pj, op] = p;
+    if (op === '1:1' && mirip(A[pi], B[pj]) > 0.3) out[pi] = B[pj];
+    else if (op === '1:2') out[pi] = B[pj] + ' ' + B[pj + 1];
+    else if (op === '2:1') { out[pi] = B[pj]; out[pi + 1] = ''; }
+    i = pi; j = pj; }
+  return out.map((t, k) => (t === '' ? '' : t)).map((t, k) => t === null ? null : t);
+}
+
 const LIBS = ['lib.js', 'char.js', 'bg.js', 'gym.js', 'common.js', 'run.js', 'icons.js', 'side.js', 'vidlib3.js', 'helpers3.js', 'main.js', 'thumbL.js'];
 function siapkanHalaman(dir) {
   for (const f of LIBS) fs.copyFileSync(path.join(KIT, f), path.join(dir, f));
@@ -97,7 +127,7 @@ async function proses(tg) {
   for (const f of ['vids5.js', 'vids3.js', 'vids4.js']) fs.copyFileSync(path.join(KIT, f), path.join(dir, 'contoh', f));
   const nar = tg.narasi; if (!nar || !nar.file) throw new Error('narasi nggak ada');
   const src = path.join(dir, 'narasi_src' + path.extname(nar.file));
-  await unduh('/media/raw/' + enc(nar.file), src);
+  await unduh('/media/' + (nar.folder || 'raw') + '/' + enc(nar.file), src);
   for (const a of tg.aset) await unduh('/media/raw/aset/' + enc(a.file), path.join(dir, 'aset', a.file));
   const refs = [...tg.referensiJob, ...tg.referensiSemua.filter(r => !tg.referensiJob.some(x => x.file === r.file))];
   for (const r of refs.filter(r => r.frames).slice(0, 6)) await unduh('/frames/' + enc(r.file), path.join(dir, 'ref', path.parse(r.file).name + '.jpg')).catch(() => {});
@@ -133,7 +163,17 @@ async function proses(tg) {
   await lapor(id, 'proses', 'transkrip per kata');
   const pr = await run(PY, [path.join(KIT, 'prep.py'), path.join(dir, 'words.js'), 'v1=' + narasi], { env: { WMODEL: process.env.WMODEL || 'small' }, timeout: 20 * 60e3 });
   if (pr.code !== 0 || !fs.existsSync(path.join(dir, 'words.js'))) throw new Error('prep.py gagal: ' + pr.err.slice(-300));
-  const W = JSON.parse(fs.readFileSync(path.join(dir, 'words.js'), 'utf8').split('=', 2)[1].split(';window.ENV_ALL')[0]).v1;
+  const wjs = fs.readFileSync(path.join(dir, 'words.js'), 'utf8');
+  const W = JSON.parse(wjs.split('=', 2)[1].split(';window.ENV_ALL')[0]).v1;
+  // suara AI: teksnya kita tahu persis -> samakan caption ke naskah (Whisper suka salah dengar: "logak", "badifat")
+  const naskahF = path.join(dir, 'naskah.txt');
+  if (nar.sumber !== 'upload' && fs.existsSync(naskahF)) {
+    const N = fs.readFileSync(naskahF, 'utf8').split(/\s+/).filter(Boolean);
+    const benar = sejajarkan(W.map(w => w[2]), N);
+    benar.forEach((t, i) => { if (t != null) W[i][2] = t; });
+    for (let i = W.length - 1; i > 0; i--) if (W[i][2] === '') { W[i - 1][1] = W[i][1]; W.splice(i, 1); }   // 2 kata Whisper = 1 kata naskah
+    fs.writeFileSync(path.join(dir, 'words.js'), 'window.WORDS_ALL=' + JSON.stringify({ v1: W }) + ';window.ENV_ALL' + wjs.split(';window.ENV_ALL')[1]);
+  }
   fs.writeFileSync(path.join(dir, 'kata.txt'), `Durasi narasi: ${dur.toFixed(2)} detik\nFormat: detik_mulai kata\n` + W.map(w => `${w[0].toFixed(2)} ${w[2]}`).join('\n'));
 
   // scene + thumbnail
