@@ -49,6 +49,7 @@ async function loop() {
     try {
       const { tugas } = await api('/api/kerja?nama=' + enc(os.hostname()) + (baru ? '&baru=1' : ''));
       baru = false;
+      if (tugas) bersihLama();   // tiap ada tugas: buang folder job > 3 hari
       if (tugas) await proses(tugas).catch(async e => { log('GAGAL', tugas.id, e.stack || e);
         fs.rmSync(path.join(KERJA, tugas.id, 'frames'), { recursive: true, force: true });
         await lapor(tugas.id, 'gagal', '', { pesan: String(e.message || e).slice(0, 400) }); });
