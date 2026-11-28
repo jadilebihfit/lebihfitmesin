@@ -17,6 +17,7 @@ studio/jobs.json
 studio/pantau.json
 studio/pantau_arsip.txt
 studio/server.log
+studio/tandai.json
 
 .DS_Store
 Thumbs.db

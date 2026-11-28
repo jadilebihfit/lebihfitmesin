@@ -36,14 +36,18 @@ function bukaIzin(dir) {
 // output/<judul>/<judul>.mp4 + .jpg  — nama folder dari judul, aman buat Windows
 const namaJudul = n => String(n || 'video').replace(/[<>:"/\\|?*\x00-\x1f]+/g, '').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 90) || 'video';
 // daftar video di output: tiap subfolder 1 video (+ file lama yang masih lepas di output/)
+// tanda "sudah diupload" per folder output (cuma tampilan, file nggak dipindah): studio/tandai.json
+const TANDA = path.join(__dirname, 'tandai.json');
+const bacaTanda = () => { try { return JSON.parse(fs.readFileSync(TANDA, 'utf8')); } catch { return {}; } };
 function daftarOutput() {
+  const tanda = bacaTanda();
   const dir = path.join(ROOT, 'output'), L = [];
   for (const f of fs.readdirSync(dir)) {
     const p = path.join(dir, f); let st; try { st = fs.statSync(p); } catch { continue; }
     if (st.isDirectory()) {
       const isi = fs.readdirSync(p), v = isi.find(x => VIDEO.test(x)); if (!v) continue;
       const base = path.parse(v).name, th = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => isi.includes(t)) || isi.find(x => IMG.test(x));
-      L.push({ name: f + '/' + v, judul: f, thumb: th ? f + '/' + th : null, size: fs.statSync(path.join(p, v)).size, mtime: fs.statSync(path.join(p, v)).mtimeMs });
+      L.push({ name: f + '/' + v, judul: f, uploaded: !!tanda[f], thumb: th ? f + '/' + th : null, size: fs.statSync(path.join(p, v)).size, mtime: fs.statSync(path.join(p, v)).mtimeMs });
     } else if (VIDEO.test(f)) {
       const base = path.parse(f).name, th = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => fs.existsSync(path.join(dir, t)));
       L.push({ name: f, thumb: th || null, size: st.size, mtime: st.mtimeMs });
@@ -238,6 +242,14 @@ http.createServer((req, res) => {
   const json = (o, c = 200) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
   if (u.pathname === '/') return sendFile(req, res, path.join(__dirname, 'index.html'), 'text/html; charset=utf-8');
   if (u.pathname === '/api/files') return json(listFiles());
+  if (u.pathname === '/api/tandai' && req.method === 'POST') {          // centang "sudah diupload" di folder output
+    let b = ''; req.on('data', d => b += d); req.on('end', () => {
+      let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
+      const j = path.basename(String(d.judul || '')); if (!j || !fs.existsSync(path.join(ROOT, 'output', j))) return json({ error: 'Folder nggak ketemu' }, 404);
+      const t = bacaTanda(); if (d.uploaded) t[j] = new Date().toISOString(); else delete t[j];
+      fs.writeFileSync(TANDA, JSON.stringify(t, null, 1)); json({ ok: 1, uploaded: !!t[j] });
+    }); return;
+  }
   if (u.pathname === '/api/tailscale') return json(ts);
   if (u.pathname === '/sw.js') return sendFile(req, res, path.join(__dirname, 'app', 'sw.js'), 'text/javascript; charset=utf-8');
   { const m = /^\/app\/([\w.-]+)$/.exec(u.pathname);                  // logo + manifest aplikasi HP
