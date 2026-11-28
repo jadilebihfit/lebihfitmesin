@@ -175,6 +175,8 @@ function listFiles() {
 // brief per kiriman: narasi, referensi, aset + prompt, catatan (dibaca Claude waktu bikin video)
 // pilihan suara: asli = pakai audio sumber apa adanya (sumber 'upload'); ulang = Claude tulis naskah baru + edge-tts (sumber 'link')
 function pilihSuara(s, bawaan) { const sumber = s === 'asli' ? 'upload' : s === 'ulang' ? 'link' : bawaan; return { sumber, suara: sumber === 'upload' ? 'asli' : 'ulang' }; }
+// backsound + SFX dari pustaka audio/ (cuma buat VO baru): { musik, sfx, tema: auto|gym|general }
+function pilihAudio(a, suara) { if (!a || suara !== 'ulang' || !(a.musik || a.sfx)) return null; return { musik: !!a.musik, sfx: !!a.sfx, tema: ['gym', 'general'].includes(a.tema) ? a.tema : 'auto' }; }
 function tulisBrief(job) {
   const L = ['# Brief ' + job.id, 'dibuat: ' + job.dibuat, 'status: ' + job.status, '', '## Catatan', job.catatan || '-', ''];
   const nar = job.items.find(i => i.folder === 'raw');
@@ -182,6 +184,7 @@ function tulisBrief(job) {
   if (nar) {
     L.push('sumber: ' + (nar.upload ? 'upload ' + (AUDIO.test(nar.upload) ? 'audio' : 'video') : 'link ' + nar.url));
     L.push('suara: ' + (nar.suara === 'asli' ? 'audio asli dari sumber' : nar.suara === 'ulang' ? 'VO baru (naskah ditulis ulang + suara AI)' : '-'));
+    if (job.audio) L.push('audio: ' + [job.audio.musik && 'backsound', job.audio.sfx && 'sfx'].filter(Boolean).join(' + ') + ' (tema ' + job.audio.tema + ')');
     L.push('file: raw/' + (nar.file || '(' + nar.status + ')'));
     if (nar.file) L.push('analisis: _kit/studio/analisis/' + path.parse(nar.file).name + '/ (transkrip.txt, frames.jpg, info.txt)');
   } else L.push('-');
@@ -205,7 +208,7 @@ function bahan(job) {
   const nar = job.items.find(i => i.folder === 'raw');
   const refDir = path.join(ROOT, 'referensi'), outDir = path.join(ROOT, 'output');
   return {
-    id: job.id, catatan: job.catatan, dibuat: job.dibuat,
+    id: job.id, catatan: job.catatan, dibuat: job.dibuat, audio: job.audio || null,
     narasi: nar && nar.file ? { ...bacaAnalisis(nar.file), sumber: nar.sumber || (nar.upload ? 'upload' : 'link'), url: nar.url, audio: AUDIO.test(nar.file), folder: nar.asal || 'raw' } : null,
     referensiJob: job.items.filter(i => i.folder === 'referensi' && i.file).map(i => bacaAnalisis(i.file)),
     referensiSemua: fs.readdirSync(refDir).filter(MEDIA).slice(-12).map(bacaAnalisis),
@@ -308,6 +311,7 @@ http.createServer((req, res) => {
       const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
         video: { status: 'menunggu bahan' }, aset: [],
         items: [{ folder: 'raw', asal, url: url || (asal + '/' + file), upload: file, pakaiAda: true, ...pilihSuara(d.suara, dariLink ? 'link' : 'upload'), status: 'antri' }] };
+      job.audio = pilihAudio(d.audio, job.items[0].suara);
       jobs.push(job); save(); tulisBrief(job); processJob(job); json(job);
     }); return;
   }
@@ -362,6 +366,7 @@ http.createServer((req, res) => {
       if (refs.some(r => !isUrl(r))) return json({ error: 'Ada link referensi yang bukan link valid.' }, 400);
       const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
         video: { status: 'menunggu bahan' }, aset, items: [up ? { folder: 'raw', url: 'upload: ' + up, upload: up, ...pilihSuara(d.suara, 'upload'), status: 'antri' } : { folder: 'raw', url: raw, ...pilihSuara(d.suara, 'link'), status: 'antri' }, ...refs.map(r => ({ folder: 'referensi', url: r, status: 'antri' }))] };
+      job.audio = pilihAudio(d.audio, job.items[0].suara);
       jobs.push(job); save(); tulisBrief(job); processJob(job); json(job);
     }); return;
   }

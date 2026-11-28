@@ -76,6 +76,11 @@ h2{font-size:19px;font-weight:800;margin:24px 0 12px}
 .seg .lbl{display:none}
 .seg button{flex:1;padding:9px 6px;font:600 13px Inter,sans-serif;cursor:pointer;border:0;border-radius:11px;background:transparent;color:var(--mut)}
 .seg button.on{background:var(--lime);color:#111}
+.audopt{display:flex;flex-direction:column;gap:8px;margin:-4px 0 12px}
+.audopt[hidden]{display:none}
+.cks{display:flex;gap:8px}
+.ck{flex:1;display:flex;align-items:center;gap:8px;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:600 13px Inter,sans-serif;cursor:pointer;color:var(--ink)}
+.ck input{accent-color:var(--lime);width:17px;height:17px;margin:0}
 .vlbl{font-size:12px;color:var(--mut);margin:-4px 2px 6px}
 .bk{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center;z-index:50;padding:16px}
 .bk[hidden]{display:none}
@@ -175,6 +180,10 @@ select{color:var(--ink)}select option{background:#222}
     <button type="button" class="on" data-v="ulang">✍️ VO baru (AI)</button>
     <button type="button" data-v="asli">🔊 Audio asli</button>
    </div>
+   <div class="audopt" id="aopt">
+ <div class="cks"><label class="ck"><input type="checkbox" id="amusik" checked onchange="audUI('a')"> 🎵 Backsound</label><label class="ck"><input type="checkbox" id="asfx" checked onchange="audUI('a')"> ✨ SFX</label></div>
+ <div class="seg" id="atema" style="margin:0"><button type="button" class="on" data-t="auto" onclick="pilihTema('a','auto')">🎯 Sesuaikan</button><button type="button" data-t="gym" onclick="pilihTema('a','gym')">🏋️ Gym</button><button type="button" data-t="general" onclick="pilihTema('a','general')">🌿 General</button></div>
+</div>
    <label class="inp drop" id="pick" style="display:none"><b>↑</b><span id="pickname" style="flex:1;color:var(--mut)">Pilih file narasi...</span><input type="file" id="fnar" hidden></label>
    <div class="row" id="linkrow">
     <label class="inp"><b>#</b><input name="link" placeholder="Tempel link TikTok / IG / Shorts" autocomplete="off">
@@ -258,9 +267,14 @@ function show(v,f){view=v;if(f)cur=f;sub=null;const t=v==='folder'?cur:v;documen
 // ---- sumber narasi: link / upload video / upload audio ----
 let mode='link',ASETS=[],suara='ulang';
 const HINT={ulang:'Claude nulis naskah baru, lalu dibacain suara AI.',asli:'Pakai suara dari videonya langsung, naskah nggak diubah.'};
+const TEMA={a:'auto',b:'auto'};
+function pilihTema(p,t){TEMA[p]=t;document.querySelectorAll('#'+p+'tema button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));}
+function audUI(p){const on=$('#'+p+'musik').checked||$('#'+p+'sfx').checked;$('#'+p+'tema').style.display=on?'flex':'none';}
+function audOpt(p,v){$('#'+p+'opt').hidden=v!=='ulang';}
+function audData(p,v){return v==='ulang'?{musik:$('#'+p+'musik').checked,sfx:$('#'+p+'sfx').checked,tema:TEMA[p]}:null;}
 function setSuara(sel,v){document.querySelectorAll(sel+' button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));}
-document.querySelectorAll('#segv button').forEach(b=>b.onclick=()=>{suara=b.dataset.v;setSuara('#segv',suara);});
-document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;suara=mode==='link'?'ulang':'asli';setSuara('#segv',suara);document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));
+document.querySelectorAll('#segv button').forEach(b=>b.onclick=()=>{suara=b.dataset.v;setSuara('#segv',suara);audOpt('a',suara);});
+document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;suara=mode==='link'?'ulang':'asli';setSuara('#segv',suara);audOpt('a',suara);document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x===b));
  const up=mode!=='link';$('#linkrow').style.display=up?'none':'flex';$('#pick').style.display=up?'flex':'none';$('#kirim').style.display=up?'block':'none';
  $('#fnar').accept=mode==='video'?'video/*':'audio/*';$('#fnar').value='';$('#pickname').textContent=mode==='video'?'Pilih video narasi...':'Pilih audio narasi (mp3/wav/m4a)...';});
 $('#fnar').onchange=()=>{const f=$('#fnar').files[0];$('#pickname').textContent=f?`${f.name} · ${(f.size/1048576).toFixed(1)} MB`:'Pilih file narasi...';$('#pickname').style.color=f?'var(--ink)':'var(--mut)';};
@@ -271,7 +285,7 @@ function drawAset(){$('#asetlist').innerHTML=ASETS.map((a,i)=>{const t=a.f.type;
 function upload(file,ke,onp){return new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open('POST',`/api/upload?ke=${ke}&nama=${encodeURIComponent(file.name)}`);
  x.upload.onprogress=e=>e.lengthComputable&&onp(e.loaded/e.total);x.onload=()=>{try{const j=JSON.parse(x.responseText);x.status<300?ok(j.file):no(new Error(j.error||'upload gagal'))}catch{no(new Error('upload gagal'))}};x.onerror=()=>no(new Error('upload putus'));x.send(file);});}
 $('#f').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));const m=$('#msg');
- const nar=mode==='link'?null:$('#fnar').files[0];d.suara=suara;
+ const nar=mode==='link'?null:$('#fnar').files[0];d.suara=suara;d.audio=audData('a',suara);
  if(mode==='link'&&!d.link.trim()){m.className='msg err';m.textContent='Tempel link-nya dulu.';return;}
  if(mode!=='link'&&!nar){m.className='msg err';m.textContent='Pilih file narasinya dulu.';return;}
  m.className='msg';const tot=(nar?nar.size:0)+ASETS.reduce((s,a)=>s+a.f.size,0);let done=0;
@@ -286,9 +300,9 @@ $('#f').onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new For
  catch(x){m.className='msg err';m.textContent=x.message;}};
 let BK=null;
 function bikin(folder,file){BK={folder,file,suara:/_(TikTok|Youtube|Instagram)_/i.test(file)||folder==='referensi'?'ulang':'asli'};
- $('#bkt').textContent='Bikin video dari '+file;$('#bkcat').value='';setSuara('#segb',BK.suara);$('#bkh').textContent=HINT[BK.suara];$('#bk').hidden=false;}
-function pilihBK(v){BK.suara=v;setSuara('#segb',v);$('#bkh').textContent=HINT[v];}
-async function bikinGo(){const r=await fetch('/api/bikin',{method:'POST',body:JSON.stringify({folder:BK.folder,file:BK.file,catatan:$('#bkcat').value,suara:BK.suara})});const j=await r.json();if(!r.ok)return alert(j.error||'gagal');$('#bk').hidden=true;alert('Masuk antrian. Pantau di Antrian.');load();}
+ $('#bkt').textContent='Bikin video dari '+file;$('#bkcat').value='';setSuara('#segb',BK.suara);$('#bkh').textContent=HINT[BK.suara];audOpt('b',BK.suara);$('#bk').hidden=false;}
+function pilihBK(v){BK.suara=v;setSuara('#segb',v);$('#bkh').textContent=HINT[v];audOpt('b',v);}
+async function bikinGo(){const r=await fetch('/api/bikin',{method:'POST',body:JSON.stringify({folder:BK.folder,file:BK.file,catatan:$('#bkcat').value,suara:BK.suara,audio:audData('b',BK.suara)})});const j=await r.json();if(!r.ok)return alert(j.error||'gagal');$('#bk').hidden=true;alert('Masuk antrian. Pantau di Antrian.');load();}
 async function asetAksi(file,prompt,hapus){if(hapus&&!confirm('Hapus aset '+file+'?'))return;await fetch('/api/aset',{method:'POST',body:JSON.stringify({file,prompt,hapus:!!hapus})});if(hapus)load();}
 async function load(){
  try{[jobs,files,P]=await Promise.all([fetch('/api/jobs').then(r=>r.json()),fetch('/api/files').then(r=>r.json()),fetch('/api/pantau').then(r=>r.json())]);PK=await fetch('/api/pekerja').then(r=>r.json()).catch(()=>({online:false}));render();}
@@ -325,7 +339,7 @@ function kartuJob(j){const st=s=>s==='siap'?'siap':/gagal/.test(s)?'gagal':'down
   (v.hasil?' <a href="/media/output/'+encodeURIComponent(/^\d{8}_lebihfit_/.test(v.hasil)?v.hasil+'.mp4':v.hasil+'/'+v.hasil+'.mp4')+'" target="_blank"><b>'+esc(v.pesan||v.hasil)+'</b></a>':'')+'</div>';
   if(v.status==='antri'&&!PK.online)o+='<div class="url">nunggu pekerja PC nyala</div>';
   if(v.pesan&&!v.hasil)o+='<div class="'+(v.status==='gagal'?'err':'url')+'" style="font-size:12px">'+esc(v.pesan)+'</div>';}
- const n0=j.items.find(i=>i.folder==='raw');if(n0&&n0.suara)o+='<div class="url" style="font-size:12px">'+(n0.suara==='asli'?'🔊 audio asli':'✍️ VO baru (AI)')+'</div>';
+ const n0=j.items.find(i=>i.folder==='raw');if(n0&&n0.suara)o+='<div class="url" style="font-size:12px">'+(n0.suara==='asli'?'🔊 audio asli':'✍️ VO baru (AI)')+(j.audio?' · '+[j.audio.musik&&'🎵 backsound',j.audio.sfx&&'✨ SFX'].filter(Boolean).join(' + ')+' · '+({auto:'sesuaikan',gym:'gym',general:'general'}[j.audio.tema]):'')+'</div>';
  if(j.catatan)o+='<div class="jc">📝 '+esc(j.catatan)+'</div>';
  o+='<div class="ji">'+j.items.map(i=>'<span class="pill s-'+st(i.status)+'" title="'+esc(i.url)+'">'+i.folder+' · '+esc(sumber(i.url))+'</span>'+(i.error?'<div class="err" style="font-size:12px">'+esc(i.error.slice(-200))+'</div>':'')).join(' ')+'</div>';
  return o+'</div>';}
@@ -383,6 +397,10 @@ load();setInterval(()=>{if(busy())load();},3000);
   <button type="button" data-v="asli" onclick="pilihBK('asli')">🔊 Audio asli</button>
  </div>
  <div class="vlbl" id="bkh" style="margin:0"></div>
+ <div class="audopt" id="bopt">
+ <div class="cks"><label class="ck"><input type="checkbox" id="bmusik" checked onchange="audUI('b')"> 🎵 Backsound</label><label class="ck"><input type="checkbox" id="bsfx" checked onchange="audUI('b')"> ✨ SFX</label></div>
+ <div class="seg" id="btema" style="margin:0"><button type="button" class="on" data-t="auto" onclick="pilihTema('b','auto')">🎯 Sesuaikan</button><button type="button" data-t="gym" onclick="pilihTema('b','gym')">🏋️ Gym</button><button type="button" data-t="general" onclick="pilihTema('b','general')">🌿 General</button></div>
+</div>
  <textarea id="bkcat" placeholder="Catatan buat Claude (opsional), misal: fokus ke poin kedua, 30 detik"></textarea>
  <div class="row2"><button style="background:var(--card2);color:var(--ink)" onclick="$('#bk').hidden=true">Batal</button><button style="background:var(--lime);color:#111" onclick="bikinGo()">🎬 Bikin</button></div>
 </div></div>

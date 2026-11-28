@@ -6,7 +6,8 @@ const KIT = path.resolve(__dirname, '..');
 // folder kerja (frame render bisa beberapa GB): env KERJA > worker/kerja.txt (lokal, nggak ikut git) > %LOCALAPPDATA%
 const kerjaTxt = (() => { try { return fs.readFileSync(path.join(__dirname, 'kerja.txt'), 'utf8').trim(); } catch { return ''; } })();
 const KERJA = process.env.KERJA || kerjaTxt || path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'lebihfit-kerja');
-const MIN_GB = +(process.env.MIN_GB || 5);   // minimal ruang kosong sebelum render
+const MIN_GB = +(process.env.MIN_GB || 5);
+const AUD = process.env.AUDIO || path.join(KIT, '..', 'audio');   // pustaka backsound + SFX (00_LEBIHFIT/audio, katalog.json)   // minimal ruang kosong sebelum render
 const sisaGB = () => { try { const s = fs.statfsSync(KERJA); return s.bavail * s.bsize / 1073741824; } catch { return Infinity; } };
 // buang folder job lama (> 3 hari) biar nggak numpuk
 function bersihLama() {
@@ -132,6 +133,66 @@ async function cekHalaman(dir, dur) {
   return [...salah];
 }
 
+// ---------- backsound + SFX ----------
+// Claude milih dari katalog pustaka -> audio.json; divalidasi di sini (file harus ada, waktu masuk durasi, SFX dibatasi)
+async function pilihAudio(dir, opsi, dur) {
+  const kat = JSON.parse(fs.readFileSync(path.join(AUD, 'katalog.json'), 'utf8'));
+  const cocok = x => opsi.tema === 'auto' || (x.cocok || [x.grup]).includes(opsi.tema);
+  const pendek = (t, n) => String(t || '').replace(/\s+/g, ' ').slice(0, n);
+  const L = ['# Pustaka audio (tema: ' + opsi.tema + ')', '', 'Durasi video: ' + dur.toFixed(1) + ' detik.', ''];
+  if (opsi.musik) {
+    L.push('## Backsound (file | grup | mood | judul | bpm | durasi | energi)');
+    for (const m of kat.musik.filter(cocok)) L.push([m.file, m.grup, m.mood, pendek(m.judul, 50), m.bpm || '', m.durasi ? Math.round(m.durasi) + 's' : '', m.energi ?? m.intensitas ?? ''].join(' | '));
+    L.push('');
+  }
+  if (opsi.sfx) {
+    L.push('## SFX (file | grup | kategori | deskripsi | pakai untuk)');
+    for (const x of kat.sfx.filter(cocok)) L.push([x.file, x.grup, x.kategori, pendek(x.deskripsi || x.judul, 90), pendek((x.pakai_untuk || []).slice(0, 2).join('; '), 70)].join(' | '));
+  }
+  fs.writeFileSync(path.join(dir, 'pustaka_audio.md'), L.join('\n'));
+  const mau = [opsi.musik && 'satu backsound', opsi.sfx && 'SFX di momen penting'].filter(Boolean).join(' dan ');
+  await claude(dir, `Pilih ${mau} buat video ini. Baca kata.txt (timestamp per kata), vids.js (scene), meta.json, lalu pustaka_audio.md. ` +
+    (opsi.tema === 'auto' ? 'Tentukan sendiri cocoknya tema gym (latihan, otot, semangat) atau general (tips, edukasi santai, emosional) dari isi naskah. ' : `Tema: ${opsi.tema}. `) +
+    `Tulis file audio.json: {"musik": {"file": "<path dari pustaka>", "mulai": <detik mulai di dalam lagu, 0 kalau dari awal>} atau null, ` +
+    `"sfx": [{"file": "<path>", "t": <detik di video>, "alasan": "<singkat>"}]}. Aturan SFX: 4-12 buah, taruh di pergantian scene / angka / poin penting / kata kunci (pakai waktu dari kata.txt), ` +
+    `jarak minimal 1 detik, jangan semua whoosh (variasikan), jangan di detik terakhir. Backsound harus cocok mood naskah dan nggak norak. ` +
+    `VO tetap yang utama: jangan pilih SFX yang ramai/panjang buat momen pas VO ngomong. Hanya tulis audio.json, jangan ubah file lain.`, 'audio');
+  const j = JSON.parse(fs.readFileSync(path.join(dir, 'audio.json'), 'utf8'));
+  const aman = f => { const p = path.resolve(AUD, String(f || '')); return p.startsWith(path.resolve(AUD) + path.sep) && fs.existsSync(p) ? p : null; };
+  const out = { musik: null, sfx: [] };
+  if (opsi.musik && j.musik && aman(j.musik.file)) out.musik = { file: aman(j.musik.file), mulai: Math.max(0, +j.musik.mulai || 0) };
+  if (opsi.sfx) {
+    let akhir = -9;
+    for (const x of (Array.isArray(j.sfx) ? j.sfx : []).map(x => ({ file: aman(x.file), t: +x.t })).filter(x => x.file && x.t >= 0 && x.t < dur - 0.5).sort((a, b) => a.t - b.t)) {
+      if (x.t - akhir < 0.8 || out.sfx.length >= 14) continue;
+      out.sfx.push(x); akhir = x.t;
+    }
+  }
+  return out;
+}
+// Mix: VO SELALU paling keras. Backsound dinormalisasi jauh di bawah VO (-30 LUFS) + otomatis turun lagi pas VO ngomong (sidechain).
+// Puncak SFX dikunci ke -15 dBFS (alimiter), jadi nggak pernah ngalahin VO.
+function susunMix(frames, vo, bg, sfx, dur) {
+  const fa = ['-v', 'error', '-y', '-framerate', '60', '-i', frames, '-i', vo];
+  const F = ['[1:a]aformat=sample_rates=48000:channel_layouts=stereo' + (bg ? ',asplit=2[vo][key]' : '[vo]')], mix = ['[vo]'];
+  if (bg) {
+    fa.push('-stream_loop', '-1', ...(bg.mulai ? ['-ss', String(bg.mulai)] : []), '-i', bg.file);
+    const fo = Math.max(0, dur - 1.8).toFixed(2);
+    F.push(`[2:a]aformat=sample_rates=48000:channel_layouts=stereo,loudnorm=I=-30:TP=-9:LRA=8,afade=t=in:d=1,afade=t=out:st=${fo}:d=1.8[m0]`,
+      '[m0][key]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[m]');
+    mix.push('[m]');
+  }
+  sfx.forEach((x, i) => {
+    const k = (bg ? 3 : 2) + i, ms = Math.round(x.t * 1000);
+    fa.push('-i', x.file);
+    F.push(`[${k}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=0.6,alimiter=limit=0.18:level=0,adelay=${ms}:all=1[s${i}]`);
+    mix.push(`[s${i}]`);
+  });
+  if (mix.length === 1) return { fa, fb: ['-map', '0:v', '-map', '1:a'] };
+  F.push(`${mix.join('')}amix=inputs=${mix.length}:duration=first:normalize=0,alimiter=limit=0.97:level=0[a]`);
+  return { fa, fb: ['-filter_complex', F.join(';'), '-map', '0:v', '-map', '[a]'] };
+}
+
 async function proses(tg) {
   const id = tg.id, dir = path.join(KERJA, id);
   log('== tugas', id, tg.narasi && tg.narasi.url);
@@ -211,6 +272,14 @@ async function proses(tg) {
   }
   if (salah.some(s => /ERROR/.test(s))) throw new Error('masih error: ' + salah.join(' | ').slice(0, 300));
 
+  // backsound + SFX dari pustaka (dipilih Claude sesuai isi video)
+  let pa = null;
+  if (tg.audio && (tg.audio.musik || tg.audio.sfx)) {
+    await lapor(id, 'proses', 'Claude pilih backsound/SFX');
+    try { pa = await pilihAudio(dir, tg.audio, dur); log('audio:', pa.musik ? path.basename(pa.musik.file) : '-', '| sfx', pa.sfx.length); }
+    catch (e) { log('audio gagal, lanjut tanpa:', e.message); }
+  }
+
   // render
   await lapor(id, 'proses', 'render video');
   if (sisaGB() < MIN_GB) throw new Error(`Disk penuh: sisa ${sisaGB().toFixed(1)} GB di ${path.parse(KERJA).root} (butuh minimal ${MIN_GB} GB buat render). Kosongin dulu lalu ulang.`);
@@ -222,9 +291,10 @@ async function proses(tg) {
   const judul = String(meta.judul || meta.slug || 'video').replace(/[<>:"/\\|?*\x00-\x1f]+/g, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 80) || 'video';
   const nama = new Date().toISOString().slice(0, 10).replace(/-/g, '') + ' ' + judul;
   const mp4 = path.join(dir, nama + '.mp4');
-  const musik = meta.musik && meta.musik.file && fs.existsSync(path.join(dir, meta.musik.file)) ? path.join(dir, meta.musik.file) : null;
-  const fa = ['-v', 'error', '-y', '-framerate', '60', '-i', path.join(frames, '%05d.jpg'), '-i', narasi, ...(musik ? ['-stream_loop', '-1', '-i', musik] : [])];
-  const fb = musik ? ['-filter_complex', `[2:a]volume=${+meta.musik.volume || 0.12}[m];[1:a][m]amix=inputs=2:duration=first:dropout_transition=0[a]`, '-map', '0:v', '-map', '[a]'] : ['-map', '0:v', '-map', '1:a'];
+  // musik dari aset user (meta.musik) didahulukan, kalau nggak ada pakai pilihan pustaka
+  const asetMusik = meta.musik && meta.musik.file && fs.existsSync(path.join(dir, meta.musik.file)) ? path.join(dir, meta.musik.file) : null;
+  const bg = asetMusik ? { file: asetMusik, mulai: 0 } : pa && pa.musik ? pa.musik : null;
+  const { fa, fb } = susunMix(path.join(frames, '%05d.jpg'), narasi, bg, pa ? pa.sfx : [], dur);
   const er = await run('ffmpeg', [...fa, ...fb, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', mp4]);
   if (er.code !== 0) throw new Error('encode gagal: ' + er.err.slice(-300));
 
