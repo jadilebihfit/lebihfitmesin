@@ -3,7 +3,19 @@
 const fs = require('fs'), path = require('path'), os = require('os'), http = require('http'), { spawn } = require('child_process');
 const NAS = process.env.NAS || 'http://192.168.1.12:4321';
 const KIT = path.resolve(__dirname, '..');
-const KERJA = path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'lebihfit-kerja');
+// folder kerja (frame render bisa beberapa GB): env KERJA > worker/kerja.txt (lokal, nggak ikut git) > %LOCALAPPDATA%
+const kerjaTxt = (() => { try { return fs.readFileSync(path.join(__dirname, 'kerja.txt'), 'utf8').trim(); } catch { return ''; } })();
+const KERJA = process.env.KERJA || kerjaTxt || path.join(process.env.LOCALAPPDATA || os.tmpdir(), 'lebihfit-kerja');
+const MIN_GB = +(process.env.MIN_GB || 5);   // minimal ruang kosong sebelum render
+const sisaGB = () => { try { const s = fs.statfsSync(KERJA); return s.bavail * s.bsize / 1073741824; } catch { return Infinity; } };
+// buang folder job lama (> 3 hari) biar nggak numpuk
+function bersihLama() {
+  for (const d of fs.readdirSync(KERJA, { withFileTypes: true })) {
+    if (!d.isDirectory()) continue;
+    const p = path.join(KERJA, d.name);
+    try { if (Date.now() - fs.statSync(p).mtimeMs > 3 * 864e5) fs.rmSync(p, { recursive: true, force: true }); } catch {}
+  }
+}
 const PY = process.env.PY || 'py', CLAUDE = process.env.CLAUDE || 'claude';
 const CHROME = process.env.CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const SUARA = process.env.SUARA || 'id-ID-ArdiNeural';
@@ -12,7 +24,7 @@ const LOG = path.join(KERJA, 'worker.log');
 const log = (...a) => { const l = `[${new Date().toLocaleString('id-ID')}] ${a.join(' ')}`; console.log(l); try { fs.appendFileSync(LOG, l + '\n'); } catch {} };
 
 // satu pekerja saja per PC
-http.createServer((q, r) => r.end('lebihfit-worker')).on('error', () => { log('pekerja lain sudah jalan, keluar'); process.exit(0); }).listen(4399, '127.0.0.1', () => { log('pekerja nyala, NAS =', NAS); loop(); });
+http.createServer((q, r) => r.end('lebihfit-worker')).on('error', () => { log('pekerja lain sudah jalan, keluar'); process.exit(0); }).listen(4399, '127.0.0.1', () => { log('pekerja nyala, NAS =', NAS, '| kerja =', KERJA, '| sisa', sisaGB().toFixed(1), 'GB'); bersihLama(); loop(); });
 
 function run(cmd, args, o = {}) {
   return new Promise(res => {
@@ -37,7 +49,9 @@ async function loop() {
     try {
       const { tugas } = await api('/api/kerja?nama=' + enc(os.hostname()) + (baru ? '&baru=1' : ''));
       baru = false;
-      if (tugas) await proses(tugas).catch(async e => { log('GAGAL', tugas.id, e.stack || e); await lapor(tugas.id, 'gagal', '', { pesan: String(e.message || e).slice(0, 400) }); });
+      if (tugas) await proses(tugas).catch(async e => { log('GAGAL', tugas.id, e.stack || e);
+        fs.rmSync(path.join(KERJA, tugas.id, 'frames'), { recursive: true, force: true });
+        await lapor(tugas.id, 'gagal', '', { pesan: String(e.message || e).slice(0, 400) }); });
     } catch (e) { log('NAS nggak bisa dihubungi:', e.message); }
     await new Promise(r => setTimeout(r, 30e3));
   }
@@ -198,6 +212,7 @@ async function proses(tg) {
 
   // render
   await lapor(id, 'proses', 'render video');
+  if (sisaGB() < MIN_GB) throw new Error(`Disk penuh: sisa ${sisaGB().toFixed(1)} GB di ${path.parse(KERJA).root} (butuh minimal ${MIN_GB} GB buat render). Kosongin dulu lalu ulang.`);
   const frames = path.join(dir, 'frames'); fs.mkdirSync(frames, { recursive: true });
   const rr = await run('node', [path.join(KIT, 'render.js')], { env: { PAGE: path.join(dir, 'page.html'), DUR: String(dur), OUT: frames, RW: process.env.RW || '6' }, timeout: 90 * 60e3 });
   if (rr.code !== 0) throw new Error('render gagal: ' + (rr.err || rr.out).slice(-300));

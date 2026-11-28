@@ -25,3 +25,4 @@ hasil/
 
 # tailscale: binary + kunci login NAS (RAHASIA)
 .tailscale/
+worker/kerja.txt
