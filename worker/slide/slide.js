@@ -80,7 +80,7 @@ function kunci() {
   let k = {}; try { k = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'kunci.json'), 'utf8')); } catch {}
   const isi = v => (typeof v === 'string' && v.trim() && !/^isi|^<|xxx/i.test(v.trim())) ? v.trim() : '';
   return { pexels: isi(process.env.PEXELS_API_KEY || k.pexels), openai: isi(process.env.OPENAI_API_KEY || k.openai), gemini: isi(process.env.GEMINI_API_KEY || k.gemini),
-    openaiModel: k.openaiModel || 'gpt-image-1', geminiModel: k.geminiModel || 'gemini-2.5-flash-image', maxAI: +k.maxAI >= 0 ? +k.maxAI : 3 };
+    openaiModel: k.openaiModel || 'gpt-image-2', geminiModel: k.geminiModel || 'gemini-3.1-flash-image', urutanAI: k.urutanAI || 'gemini', maxAI: +k.maxAI >= 0 ? +k.maxAI : 3 };
 }
 
 // ---------- foto gym asli: Pexels (gratis, boleh dipakai komersial tanpa atribusi) ----------
@@ -113,7 +113,15 @@ async function simpanGambar(buf, ke, H) {
 async function bikinAI(adegan, posisi, ke, H) {
   const K = kunci(), ruang = posisi === 'atas' ? 'Keep the upper third darker and simpler (space for text).' : posisi === 'bawah' ? 'Keep the lower third darker and simpler (space for text).' : 'Keep some darker simple space around the middle (space for text).';
   const prompt = `${GAYA_AI} Scene: ${adegan}. ${ruang}`;
-  if (K.openai) {
+  // coba Gemini dulu kalau ada (OpenAI akun ini limit gambarnya 0), lalu OpenAI; satu gagal -> lanjut yang lain
+  const salah = [];
+  const urutan = [K.gemini && 'gemini', K.openai && 'openai'].filter(Boolean);
+  if (K.urutanAI === 'openai') urutan.reverse();
+  for (const p of urutan) { try { return await (p === 'gemini' ? aiGemini : aiOpenAI)(K, prompt, ke, H); } catch (e) { salah.push(e.message); } }
+  throw new Error(salah.length ? salah.join(' | ') : 'belum ada API key AI');
+}
+async function aiOpenAI(K, prompt, ke, H) {
+  {
     const r = await fetch('https://api.openai.com/v1/images/generations', { method: 'POST', headers: { Authorization: 'Bearer ' + K.openai, 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: K.openaiModel, prompt, size: '1024x1536', quality: 'medium', n: 1 }), signal: AbortSignal.timeout(240e3) });
     const j = await r.json().catch(() => ({}));
@@ -121,7 +129,9 @@ async function bikinAI(adegan, posisi, ke, H) {
     const b64 = j.data && j.data[0] && j.data[0].b64_json; if (!b64) throw new Error('OpenAI nggak ngasih gambar');
     await simpanGambar(Buffer.from(b64, 'base64'), ke, H); return 'AI (OpenAI ' + K.openaiModel + ')';
   }
-  if (K.gemini) {
+}
+async function aiGemini(K, prompt, ke, H) {
+  {
     const panggil = async cfg => { const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${K.geminiModel}:generateContent`, { method: 'POST',
       headers: { 'x-goog-api-key': K.gemini, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(240e3),
       body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: cfg }) }); return { r, j: await r.json().catch(() => ({})) }; };
@@ -132,7 +142,6 @@ async function bikinAI(adegan, posisi, ke, H) {
     if (!img) throw new Error('Gemini nggak ngasih gambar');
     await simpanGambar(Buffer.from((img.inlineData || img.inline_data).data, 'base64'), ke, H); return 'AI (Gemini ' + K.geminiModel + ')';
   }
-  throw new Error('belum ada API key AI');
 }
 
 async function unduhGambar(url, ke, H) {
@@ -248,7 +257,9 @@ async function prosesSlide(tg, H) {
   // 1) riset + naskah slide
   await lapor(id, 'proses', 'Claude riset jurnal + nulis slide');
   await claude(dir, `Baca PANDUAN_SLIDE.md sampai habis, lalu bahan.md. Riset jurnal/penelitian yang valid pakai WebSearch + WebFetch (buka halamannya, pastikan bener). ` +
-    `Lalu tulis 2 file: slides.json dan caption.txt sesuai PANDUAN_SLIDE.md. ${quotes ? 'Ini QUOTES: slides isinya tepat 1 slide.' : mau ? `Tepat ${mau} slide.` : 'Jumlah slide kamu tentukan (6-10).'} Jangan buat file lain.`, 'naskah', ALAT_RISET);
+    `Lalu tulis 2 file: slides.json dan caption.txt sesuai PANDUAN_SLIDE.md. ${quotes ? 'Ini QUOTES: slides isinya tepat 1 slide.' : mau ? `Tepat ${mau} slide.` : 'Jumlah slide kamu tentukan (6-10).'} ` +
+    (!kunci().pexels && (kunci().gemini || kunci().openai) ? 'PENTING: foto Pexels lagi belum aktif, jadi isi field "ai" (adegan gym bahasa Inggris) di SEMUA slide, bukan cuma cover — tiap slide adegannya beda dan nyambung sama teksnya. ' : '') +
+    `Jangan buat file lain.`, 'naskah', ALAT_RISET);
   const fj = path.join(dir, 'slides.json');
   let J, salah;
   for (let k = 0; k < 2; k++) {
@@ -283,11 +294,13 @@ async function prosesSlide(tg, H) {
         J = baca(fj); gagal = await shotSemua();
       }
       fs.writeFileSync(path.join(dir, 'sumber_status.txt'), gagal.length ? gagal.join('\n') : 'semua sumber kebuka');
+      fs.writeFileSync(fj, JSON.stringify(J, null, 1));
     }
 
     // 3a) gambar AI (cover + slide penting, dibatasi maxAI) — gaya lukisan klasik, isinya orang workout di gym
     const K = kunci(), adaAI = !!(K.openai || K.gemini);
-    let jatahAI = quotes ? Math.min(1, K.maxAI) : K.maxAI;
+    // Pexels belum aktif -> semua slide pakai AI (biar nggak balik ke patung museum); ada Pexels -> AI dibatasi maxAI
+    let jatahAI = quotes ? Math.max(1, Math.min(1, K.maxAI)) : K.pexels ? K.maxAI : Math.max(K.maxAI, Math.min(J.slides.length, 12));
     if (adaAI) {
       const urut = J.slides.map((s, i) => i).filter(i => J.slides[i].ai).sort((a, b) => (J.slides[a].tipe === 'cover' ? -1 : 0) - (J.slides[b].tipe === 'cover' ? -1 : 0));
       for (const i of urut) {
@@ -343,8 +356,9 @@ async function prosesSlide(tg, H) {
         try { await unduhGambar(x.besar, path.join(dir, 'img', 's' + no2(i) + '.jpg'), H); s._img = 'img/s' + no2(i) + '.jpg'; s._lukisan = `${x.judul}${x.oleh ? ' — ' + x.oleh : ''} (${x.asal})`; s._kredit = x.kredit || ''; s._sumber = x.jenis === 'foto' ? 'foto' : 'museum'; dipakai.add(x.id); }
         catch (e) { log('gagal unduh lukisan', x.besar, e.message); }
       }
-      fs.writeFileSync(fj, JSON.stringify(J, null, 1));
     }
+    // simpan gambar (_img) + screenshot jurnal (_ss) ke slides.json — kalau nggak, hilang waktu slides.json dibaca ulang setelah Claude ngecek
+    fs.writeFileSync(fj, JSON.stringify(J, null, 1));
 
     // 4) render + Claude cek hasilnya
     await lapor(id, 'proses', 'render slide');
@@ -356,7 +370,10 @@ async function prosesSlide(tg, H) {
       (masalah.length ? `\nCatatan otomatis dari render:\n- ${masalah.join('\n- ')}` : '') +
       `\nKalau ada yang perlu dibenerin, ubah slides.json (jangan hapus field yang diawali _ kecuali mau ganti lukisan lewat "ganti_lukisan"). Kalau semua udah bagus, jangan ubah apa-apa. Tulis ringkasan 1-3 kalimat.`, 'cek', ['Read', 'Edit', 'Write', 'Glob']);
     if (fs.readFileSync(fj, 'utf8') !== sebelum) {
-      J = baca(fj);
+      const lama = J; J = baca(fj);
+      // field internal (_img, _ss, ...) yang kehapus waktu diedit -> balikin dari versi sebelumnya
+      J.slides.forEach((s, i) => { const o = lama.slides[i]; if (o) for (const k of ['_img', '_sumber', '_lukisan', '_kredit']) if (s[k] == null && o[k] != null) s[k] = o[k]; });
+      for (const x of J.sumber || []) { const o = (lama.sumber || []).find(y => y.id == x.id && y.url === x.url); if (o && o._ss && !x._ss) x._ss = o._ss; }
       for (let i = 0; i < J.slides.length; i++) { const s = J.slides[i];
         if (s.ganti_ai && adaAI && jatahAI > 0) {   // gambar AI-nya kurang pas -> bikin ulang dengan adegan baru
           try { s._lukisan = await bikinAI(s.ganti_ai, s.posisi, path.join(dir, 'img', 's' + no2(i) + '.jpg'), H) + ': ' + s.ganti_ai; s._img = 'img/s' + no2(i) + '.jpg'; s._sumber = 'ai'; s.ai = s.ganti_ai; jatahAI--; } catch (e) { log('AI ulang gagal', e.message); }

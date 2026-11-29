@@ -84,6 +84,7 @@ Ada 2 sumber, kamu isi dua-duanya di slide yang sesuai:
   - `"man eating grilled chicken, rice and eggs at a wooden table after training"`
   - `"man ego lifting, arching back badly while bench pressing too much weight, plates bending the bar"`
 - Gaya lukisan Caravaggio/Rembrandt (gelap, chiaroscuro) udah otomatis ditambahin sistem, kamu cukup tulis adegannya. Jangan minta teks/tulisan di gambar.
+- **Tiap slide adegannya HARUS beda** (jangan semua "man bench pressing"). Variasikan sesuai teks slide: gerakan lain, sudut kamera lain, atau close-up. Contoh buat topik bench press: wide shot ego lifting → close-up tangan nggenggem bar penuh kapur → wajah tegang dari samping → spotter narik bar → plate numpuk di rak → orang duduk capek di bangku → cowok ngecek dada di cermin gym.
 - Wajib di **cover**. Tambah di maksimal 2 slide lain yang paling penting/emosional. Total maks 3 per carousel (quotes: 1).
 
 ### b) `lukisan` — kata kunci FOTO gym asli (Pexels), wajib di SEMUA slide (jadi cadangan juga buat slide `ai`)

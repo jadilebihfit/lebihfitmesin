@@ -9,13 +9,18 @@ html,body{background:#000;width:1080px;height:1350px;overflow:hidden}
 .s{position:relative;width:1080px;height:1350px;overflow:hidden;background:var(--polos);color:var(--iv);font-family:Inter,sans-serif}
 .s.olive{background:var(--olive)}
 .bg{position:absolute;inset:0;overflow:hidden}
-.bg img{width:100%;height:100%;object-fit:cover;filter:saturate(.78) sepia(.14) contrast(1.06) brightness(.8)}
+.bg img{width:100%;height:100%;object-fit:cover;filter:saturate(.82) sepia(.2) contrast(1.08) brightness(.9)}
+/* warna & tekstur ala referensi: nada coklat hangat + grain kasar kayak cetakan lama */
+.warm{position:absolute;inset:0;pointer-events:none;background:#6b4423;mix-blend-mode:soft-light;opacity:.5}
+.warm2{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(40,24,10,.18),rgba(20,12,6,.1) 50%,rgba(40,24,10,.25));mix-blend-mode:multiply}
+.grain2{position:absolute;inset:0;pointer-events:none;opacity:.22;mix-blend-mode:multiply;
+ background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='500' height='500'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035' numOctaves='4' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .3 0 0 0 0 .22 0 0 0 0 .14 0 0 0 1.1 -.35'/%3E%3C/filter%3E%3Crect width='500' height='500' filter='url(%23n)'/%3E%3C/svg%3E")}
 .cov .bg img{filter:saturate(.85) sepia(.12) contrast(1.06) brightness(.95)}
 /* foto gym asli (Pexels): dibikin vintage biar nyatu sama gaya lukisan */
 .bg img.fa,.foto img.fa{filter:sepia(.42) saturate(.62) contrast(1.14) brightness(.72)}
 .cov .bg img.fa{filter:sepia(.4) saturate(.66) contrast(1.12) brightness(.8)}
 .ov{position:absolute;inset:0}
-.grain{position:absolute;inset:-50%;width:200%;height:200%;pointer-events:none;opacity:.2;mix-blend-mode:overlay;
+.grain{position:absolute;inset:-50%;width:200%;height:200%;pointer-events:none;opacity:.34;mix-blend-mode:overlay;
  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.2'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)'/%3E%3C/svg%3E")}
 .canvas{position:absolute;inset:0;pointer-events:none;opacity:.08;mix-blend-mode:multiply;
  background-image:repeating-linear-gradient(0deg,#000 0 1px,transparent 1px 4px),repeating-linear-gradient(90deg,#000 0 1px,transparent 1px 5px)}
@@ -101,10 +106,13 @@ function render(i){
  if(img&&latar!=='polos'){const z=latar==='zoom'?`transform:scale(${+S.zoom||1.7});transform-origin:${esc(S.fokus||'50% 40%')}`:'';
   h+=`<div class="bg"><div style="position:absolute;inset:0;${z}">${img}</div></div>`;}
  // overlay: gelap dasar + vignette + lebih gelap di sisi teks
- const p=S.posisi||'tengah',gelap=S.gelap!=null?+S.gelap:(S.tipe==='cover'?.3:.42);
+ // overlay tipis (lukisan tetap keliatan kayak referensi) + vignette + gelap lokal di sisi teks biar kebaca
+ const p=S.posisi||'tengah',gelap=S.gelap!=null?+S.gelap:(S.tipe==='cover'?.1:.24);
  const sisi=p==='atas'?'to bottom':p==='bawah'?'to top':null;
- h+=`<div class="ov" style="background:rgba(14,10,7,${gelap})"></div><div class="ov" style="background:radial-gradient(ellipse at 50% 45%,transparent 45%,rgba(0,0,0,.55) 100%)"></div>`;
- if(sisi&&latar!=='polos')h+=`<div class="ov" style="background:linear-gradient(${sisi},rgba(10,7,5,.6),transparent 60%)"></div>`;
+ h+=`<div class="ov" style="background:rgba(22,14,8,${gelap})"></div><div class="ov" style="background:radial-gradient(ellipse at 50% 42%,transparent 50%,rgba(12,7,3,.5) 100%)"></div>`;
+ if(sisi&&latar!=='polos')h+=`<div class="ov" style="background:linear-gradient(${sisi},rgba(18,11,5,.62),rgba(18,11,5,.25) 40%,transparent 62%)"></div>`;
+ else if(latar!=='polos'&&S.tipe!=='cover')h+=`<div class="ov" style="background:radial-gradient(ellipse 75% 38% at 50% 50%,rgba(18,11,5,.42),transparent 100%)"></div>`;
+ h+='<div class="warm"></div><div class="warm2"></div>';
  if(img&&latar==='polos'){ // lukisan jadi foto berbingkai di sisi yang kosong
   const fp=p==='atas'?'left:96px;right:96px;bottom:150px;height:560px':p==='bawah'?'left:96px;right:96px;top:150px;height:560px':'left:300px;right:96px;bottom:130px;height:520px';
   h+=`<div class="foto" style="${fp}">${img}</div>`;}
@@ -130,7 +138,7 @@ function render(i){
   h+=`<div class="tx body ${S.gaya==='serif'?'serif':''} ${al}" id="t">${md(S.teks)}</div>`;
  }
  if(!last&&D.slides.length>1&&S.panah!==false)h+=`<div class="arrow ${S.tipe==='cover'?'r':al==='tengah'?'c':'l'}">${ARROW}</div>`;
- h+='<div class="canvas"></div><div class="grain"></div>';
+ h+='<div class="canvas"></div><div class="grain2"></div><div class="grain"></div>';
  s.innerHTML=h;
  const t=document.getElementById('t');
  if(t&&S.tipe!=='jurnal'&&t.classList.contains('tx'))pos(t,p);
