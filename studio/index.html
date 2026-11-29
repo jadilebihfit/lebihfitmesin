@@ -329,7 +329,7 @@ document.querySelectorAll('#seg button').forEach(b=>b.onclick=()=>{mode=b.datase
  $('#fnar').accept=mode==='video'?'video/*':'audio/*';$('#fnar').value='';$('#pickname').textContent=mode==='video'?'Pilih video narasi...':'Pilih audio narasi (mp3/wav/m4a)...';});
 // ---- jenis konten: video / carousel / quotes ----
 let JENIS=null,SLIDE='auto';
-const JH={carousel:'Tempel link video. Claude ambil isinya, riset jurnal, terus bikin slide gaya lukisan klasik + screenshot penelitiannya. Slide terakhir otomatis CTA link bio.',quotes:'Tempel link video. Claude bikin 1 slide quotes dari isinya (didukung riset), caption + CTA link bio.'};
+const JH={carousel:'Tempel link video. Claude ambil isinya, riset jurnal, terus bikin slide gaya @lebihfit (gym kartun + Bangfit) + screenshot penelitiannya. Slide terakhir otomatis CTA link bio.',quotes:'Tempel link video. Claude bikin 1 slide quotes dari isinya (didukung riset), caption + CTA link bio.'};
 function pilihJenis(j){JENIS=j;document.querySelectorAll('#jenis button').forEach(b=>b.classList.toggle('on',b.dataset.j===j));$('#f').hidden=false;$('#msg').textContent='';
  const v=j==='video';$('#kh').textContent=v?'Bikin video baru':j==='carousel'?'Bikin carousel':'Bikin quotes';
  if(!v){mode='link';document.querySelectorAll('#seg button').forEach(x=>x.classList.toggle('on',x.dataset.m==='link'));$('#linkrow').style.display='flex';$('#pick').style.display='none';}

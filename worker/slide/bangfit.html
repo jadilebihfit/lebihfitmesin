@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;width:1080px;height:1350px;overflow:hidden;background:#000}
+#svg{position:absolute;left:0;top:0}
+</style></head><body><svg id="svg" width="1080" height="1350" viewBox="0 0 1080 1350" xmlns="http://www.w3.org/2000/svg"></svg>
+<script src="../../lib.js"></script><script src="../../char.js"></script><script src="../../bg.js"></script><script src="../../gym.js"></script><script src="../../common.js"></script><script src="../../run.js"></script><script src="../../icons.js"></script><script src="../../side.js"></script><script src="../../words3.js"></script><script>window.BRAND="@lebihfit";window.BGFN=null;window.USE_GYM=true;window.VID="v1";window.KEYS=[];</script><script src="../../vidlib3.js"></script><script src="../../vids3.js"></script><script src="../../main.js"></script><script>
+// Background slide gaya video @lebihfit: gym kartun di-blur + Bangfit (opsional).
+// o: {tema:'dark'|'teal'|'cream'|..., bangfit:{expr,pose,x,y,s,flip}|null, gelap:0..1, seed}
+const POSEBF={berdiri:{a1L:8,a2L:-6,a1R:8,a2R:-6},pinggang:BP.hip,silang:BP.cross,flex:BP.flex(5,0),curl:BP.curl(1.2,0.3,1.6,1),tunjuk:BP.up(5,0),stop:BP.stop(5,0),dada:BP.arms(5,0)};
+window.gambar=function(o){
+ o=o||{};const th={...(TH[o.tema]||TH.dark),seed:o.seed||3};
+ let s=`<defs>${GYMDEFS}${DEFS.replace('<defs>','').replace('</defs>','')}<filter id="bgb" x="0" y="0" width="100%" height="100%"><feGaussianBlur stdDeviation="${o.blur??9}"/></filter>
+ <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#111" stop-opacity="0"/><stop offset="1" stop-color="#111" stop-opacity=".9"/></linearGradient></defs>`;
+ s+=`<g filter="url(#bgb)" transform="translate(0,${o.geser??-330})">${gymBg(o.t??2,th)}</g><rect width="1080" height="1350" fill="#000" opacity="${o.gelap??.22}"/>`;
+ const b=o.bangfit;
+ if(b){const p=typeof b.pose==='object'?b.pose:(POSEBF[b.pose]||POSEBF.berdiri);
+  s+=`<g transform="translate(${b.flip?1080:0},0) scale(${b.flip?-1:1},1)">`+hero({x:b.x??540,y:b.y??820,s:b.s??0.78,t:0.6,blink:1,expr:b.expr||'smile',flex:1,...p,sweat:b.expr==='tired'?sweatDrops(0.3):''})+`</g>`;
+  s+=`<rect y="${b.fadeY??900}" width="1080" height="${1350-(b.fadeY??900)}" fill="url(#fade)"/>`;}
+ document.getElementById('svg').innerHTML=s;
+};
+window.READY=Promise.resolve();
+</script></body></html>

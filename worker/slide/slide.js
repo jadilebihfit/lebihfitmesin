@@ -80,7 +80,33 @@ function kunci() {
   let k = {}; try { k = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'kunci.json'), 'utf8')); } catch {}
   const isi = v => (typeof v === 'string' && v.trim() && !/^isi|^<|xxx/i.test(v.trim())) ? v.trim() : '';
   return { pexels: isi(process.env.PEXELS_API_KEY || k.pexels), openai: isi(process.env.OPENAI_API_KEY || k.openai), gemini: isi(process.env.GEMINI_API_KEY || k.gemini),
-    openaiModel: k.openaiModel || 'gpt-image-2', geminiModel: k.geminiModel || 'gemini-3.1-flash-image', urutanAI: k.urutanAI || 'gemini', maxAI: +k.maxAI >= 0 ? +k.maxAI : 3 };
+    openaiModel: k.openaiModel || 'gpt-image-2', geminiModel: k.geminiModel || 'gemini-3.1-flash-image', urutanAI: k.urutanAI || 'gemini', maxAI: +k.maxAI >= 0 ? +k.maxAI : 3,
+    latar: ['lebihfit', 'foto'].includes(k.latar) ? k.latar : 'lebihfit' };   // lebihfit = gym kartun + Bangfit (gaya video), foto = AI/Pexels/museum
+}
+
+// ---------- background gaya video @lebihfit: gym kartun di-blur + Bangfit ----------
+const EKSPRESI = ['smile', 'smug', 'grin', 'think', 'worried', 'tired', 'sad', 'angry', 'happy', 'shock'];
+const POSE = ['berdiri', 'pinggang', 'silang', 'flex', 'curl', 'tunjuk', 'stop', 'dada'];
+function aturBangfit(s) {   // taruh Bangfit di sisi yang kosong dari teks
+  const bf = s.bangfit, p = s.posisi || 'tengah';
+  if (!bf || bf === 'nggak' || ['kertas', 'jurnal', 'cta'].includes(s.tipe) || p === 'tengah') return null;
+  const o = typeof bf === 'object' ? bf : {};
+  const expr = EKSPRESI.includes(o.expr) ? o.expr : 'smile', pose = POSE.includes(o.pose) ? o.pose : 'berdiri';
+  return p === 'atas' ? { expr, pose, x: 540, y: 1075, s: 0.8, fadeY: 1150 } : { expr, pose, x: 540, y: 560, s: 0.78, fadeY: 700 };
+}
+async function latarLebihfit(b, dir, J) {
+  const p = await b.newPage({ viewport: { width: 1080, height: 1350 } });
+  try {
+    await p.goto(pathToFileURL(path.join(__dirname, 'bangfit.html')).href, { waitUntil: 'load' });
+    await p.evaluate(() => window.READY);
+    for (let i = 0; i < J.slides.length; i++) {
+      const s = J.slides[i], tema = ['dark', 'teal', 'tealD'].includes(s.tema) ? s.tema : 'dark';
+      await p.evaluate(o => gambar(o), { tema, seed: 3 + i, t: 2 + i * 1.7, bangfit: aturBangfit(s), gelap: s.tipe === 'cover' ? 0.18 : 0.3 });
+      const f = 'img/s' + no2(i) + '.png';
+      await p.screenshot({ path: path.join(dir, f) });
+      s._img = f; s._sumber = 'kartun'; delete s._lukisan; delete s._kredit;
+    }
+  } finally { await p.close(); }
 }
 
 // ---------- foto gym asli: Pexels (gratis, boleh dipakai komersial tanpa atribusi) ----------
@@ -258,7 +284,8 @@ async function prosesSlide(tg, H) {
   await lapor(id, 'proses', 'Claude riset jurnal + nulis slide');
   await claude(dir, `Baca PANDUAN_SLIDE.md sampai habis, lalu bahan.md. Riset jurnal/penelitian yang valid pakai WebSearch + WebFetch (buka halamannya, pastikan bener). ` +
     `Lalu tulis 2 file: slides.json dan caption.txt sesuai PANDUAN_SLIDE.md. ${quotes ? 'Ini QUOTES: slides isinya tepat 1 slide.' : mau ? `Tepat ${mau} slide.` : 'Jumlah slide kamu tentukan (6-10).'} ` +
-    (!kunci().pexels && (kunci().gemini || kunci().openai) ? 'PENTING: foto Pexels lagi belum aktif, jadi isi field "ai" (adegan gym bahasa Inggris) di SEMUA slide, bukan cuma cover — tiap slide adegannya beda dan nyambung sama teksnya. ' : '') +
+    (kunci().latar === 'lebihfit' ? 'PENTING: background pakai gaya video @lebihfit (gym kartun + Bangfit), jadi field "ai" dan "lukisan" NGGAK usah diisi — isi "bangfit" sesuai bagian 5 PANDUAN. ' :
+     !kunci().pexels && (kunci().gemini || kunci().openai) ? 'PENTING: foto Pexels lagi belum aktif, jadi isi field "ai" (adegan gym bahasa Inggris) di SEMUA slide, bukan cuma cover — tiap slide adegannya beda dan nyambung sama teksnya. ' : '') +
     `Jangan buat file lain.`, 'naskah', ALAT_RISET);
   const fj = path.join(dir, 'slides.json');
   let J, salah;
@@ -298,7 +325,8 @@ async function prosesSlide(tg, H) {
     }
 
     // 3a) gambar AI (cover + slide penting, dibatasi maxAI) — gaya lukisan klasik, isinya orang workout di gym
-    const K = kunci(), adaAI = !!(K.openai || K.gemini);
+    const K = kunci(), adaAI = K.latar === 'foto' && !!(K.openai || K.gemini);
+    if (K.latar === 'lebihfit') { await lapor(id, 'proses', 'gambar background Bangfit'); await latarLebihfit(b, dir, J); }
     // Pexels belum aktif -> semua slide pakai AI (biar nggak balik ke patung museum); ada Pexels -> AI dibatasi maxAI
     let jatahAI = quotes ? Math.max(1, Math.min(1, K.maxAI)) : K.pexels ? K.maxAI : Math.max(K.maxAI, Math.min(J.slides.length, 12));
     if (adaAI) {
@@ -316,7 +344,7 @@ async function prosesSlide(tg, H) {
     const cand = {};
     const ringkas = [];
     for (let i = 0; i < J.slides.length; i++) {
-      const s = J.slides[i]; if (!s.lukisan || s._sumber === 'ai') continue;
+      const s = J.slides[i]; if (K.latar !== 'foto' || !s.lukisan || s._sumber === 'ai') continue;
       const L = await kandidatFoto(s.lukisan, []);
       if (!L.length) { log('lukisan kosong buat', s.lukisan); continue; }
       cand[i] = L;
@@ -382,6 +410,7 @@ async function prosesSlide(tg, H) {
           if (L[0]) try { await unduhGambar(L[0].besar, path.join(dir, 'img', 's' + no2(i) + '.jpg'), H); s._img = 'img/s' + no2(i) + '.jpg'; s._lukisan = `${L[0].judul} (${L[0].asal})`; s._kredit = L[0].kredit || ''; s._sumber = L[0].jenis === 'foto' ? 'foto' : 'museum'; } catch {}
         }
         delete s.ganti_lukisan; delete s.ganti_ai; }
+      if (K.latar === 'lebihfit') await latarLebihfit(b, dir, J);   // bangfit/posisi/tema bisa berubah waktu dicek
       fs.writeFileSync(fj, JSON.stringify(J, null, 1));
       await lapor(id, 'proses', 'render ulang');
       masalah = await renderSemua(b, dir, J);
@@ -413,4 +442,4 @@ async function prosesSlide(tg, H) {
   log('== selesai', id, '->', nama);
 }
 
-module.exports = { prosesSlide, renderSemua, browser, shotJurnal, kandidat, kandidatFoto, dariPexels, bikinAI, kunci };
+module.exports = { prosesSlide, renderSemua, latarLebihfit, browser, shotJurnal, kandidat, kandidatFoto, dariPexels, bikinAI, kunci };
