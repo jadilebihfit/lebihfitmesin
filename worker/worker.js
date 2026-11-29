@@ -59,9 +59,9 @@ async function loop() {
   }
 }
 
-async function claude(dir, prompt, label) {
+async function claude(dir, prompt, label, alat = ['Read', 'Write', 'Edit', 'Glob', 'Grep']) {
   log('claude:', label);
-  const r = await run(CLAUDE, ['-p', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read', 'Write', 'Edit', 'Glob', 'Grep', '--output-format', 'text'],
+  const r = await run(CLAUDE, ['-p', '--permission-mode', 'acceptEdits', '--allowedTools', ...alat, '--output-format', 'text'],
     { cwd: dir, input: prompt, timeout: 25 * 60e3 });
   fs.writeFileSync(path.join(dir, `claude_${label}.log`), r.out + '\n---\n' + r.err);
   if (r.code !== 0) throw new Error(`Claude gagal (${label}): ${(r.err || r.out).slice(-300)}`);
@@ -194,6 +194,11 @@ function susunMix(frames, vo, bg, sfx, dur) {
 }
 
 async function proses(tg) {
+  // carousel / quotes: jalur sendiri (riset jurnal + lukisan + render foto), lihat slide/slide.js
+  if (tg.jenis === 'carousel' || tg.jenis === 'quotes') {
+    if (sisaGB() < 1) throw new Error(`Disk penuh: sisa ${sisaGB().toFixed(1)} GB di ${path.parse(KERJA).root}`);
+    return require('./slide/slide.js').prosesSlide(tg, { claude, lapor, log, run, NAS, KIT, CHROME, KERJA });
+  }
   const id = tg.id, dir = path.join(KERJA, id);
   log('== tugas', id, tg.narasi && tg.narasi.url);
   fs.rmSync(dir, { recursive: true, force: true });

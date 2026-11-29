@@ -10,7 +10,7 @@ const VIDEO = /\.(mp4|mov|webm|mkv|m4v)$/i, AUDIO = /\.(mp3|wav|m4a|aac|ogg|opus
 const MEDIA = f => VIDEO.test(f) || AUDIO.test(f);
 const ASET = path.join(ROOT, 'raw', 'aset');          // aset upload (gambar/video/audio/logo) + prompt-nya
 const BRIEF = path.join(__dirname, 'brief');           // ringkasan tiap kiriman buat Claude
-const TIPE = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac', '.mov': 'video/quicktime', '.webm': 'video/webm' };
+const TIPE = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac', '.mov': 'video/quicktime', '.webm': 'video/webm', '.txt': 'text/plain; charset=utf-8' };
 
 let jobs = []; try { jobs = JSON.parse(fs.readFileSync(JOBS, 'utf8')); } catch {}
 const save = () => fs.writeFileSync(JOBS, JSON.stringify(jobs, null, 1));
@@ -45,7 +45,14 @@ function daftarOutput() {
   for (const f of fs.readdirSync(dir)) {
     const p = path.join(dir, f); let st; try { st = fs.statSync(p); } catch { continue; }
     if (st.isDirectory()) {
-      const isi = fs.readdirSync(p), v = isi.find(x => VIDEO.test(x)); if (!v) continue;
+      const isi = fs.readdirSync(p), v = isi.find(x => VIDEO.test(x));
+      if (!v) {   // carousel / quotes: folder isi 01.jpg, 02.jpg, ... + caption.txt
+        const S = isi.filter(x => IMG.test(x)).sort(); if (!S.length) continue;
+        let caption = ''; try { caption = fs.readFileSync(path.join(p, 'caption.txt'), 'utf8').split('\n---\n(catatan internal')[0].trim(); } catch {}
+        L.push({ name: f + '/' + S[0], judul: f, jenis: S.length > 1 ? 'carousel' : 'quotes', slides: S.map(x => f + '/' + x), caption, uploaded: !!tanda[f], thumb: f + '/' + S[0],
+          size: S.reduce((n, x) => n + fs.statSync(path.join(p, x)).size, 0), mtime: fs.statSync(path.join(p, S[0])).mtimeMs });
+        continue;
+      }
       const base = path.parse(v).name, th = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => isi.includes(t)) || isi.find(x => IMG.test(x));
       L.push({ name: f + '/' + v, judul: f, uploaded: !!tanda[f], thumb: th ? f + '/' + th : null, size: fs.statSync(path.join(p, v)).size, mtime: fs.statSync(path.join(p, v)).mtimeMs });
     } else if (VIDEO.test(f)) {
@@ -182,7 +189,7 @@ function pilihSuara(s, bawaan) { const sumber = s === 'asli' ? 'upload' : s === 
 // backsound + SFX dari pustaka audio/ (cuma buat VO baru): { musik, sfx, tema: auto|gym|general }
 function pilihAudio(a, suara) { if (!a || suara !== 'ulang' || !(a.musik || a.sfx)) return null; return { musik: !!a.musik, sfx: !!a.sfx, tema: ['gym', 'general'].includes(a.tema) ? a.tema : 'auto' }; }
 function tulisBrief(job) {
-  const L = ['# Brief ' + job.id, 'dibuat: ' + job.dibuat, 'status: ' + job.status, '', '## Catatan', job.catatan || '-', ''];
+  const L = ['# Brief ' + job.id, 'dibuat: ' + job.dibuat, 'status: ' + job.status, 'jenis: ' + (job.jenis || 'video') + (job.jenis === 'carousel' ? ' (' + (job.slide || 'auto') + ' slide)' : ''), '', '## Catatan', job.catatan || '-', ''];
   const nar = job.items.find(i => i.folder === 'raw');
   L.push('## Narasi');
   if (nar) {
@@ -212,7 +219,7 @@ function bahan(job) {
   const nar = job.items.find(i => i.folder === 'raw');
   const refDir = path.join(ROOT, 'referensi'), outDir = path.join(ROOT, 'output');
   return {
-    id: job.id, catatan: job.catatan, dibuat: job.dibuat, audio: job.audio || null,
+    id: job.id, catatan: job.catatan, dibuat: job.dibuat, audio: job.audio || null, jenis: job.jenis || 'video', slide: job.slide || 'auto',
     narasi: nar && nar.file ? { ...bacaAnalisis(nar.file), sumber: nar.sumber || (nar.upload ? 'upload' : 'link'), url: nar.url, audio: AUDIO.test(nar.file), folder: nar.asal || 'raw' } : null,
     referensiJob: job.items.filter(i => i.folder === 'referensi' && i.file).map(i => bacaAnalisis(i.file)),
     referensiSemua: fs.readdirSync(refDir).filter(MEDIA).slice(-12).map(bacaAnalisis),
@@ -237,9 +244,37 @@ function sendFile(req, res, file, type) {
 const safeJoin = (base, name) => { const p = path.resolve(base, name); return p.startsWith(base + path.sep) ? p : null; };
 const isUrl = s => { try { return /^https?:$/.test(new URL(s).protocol); } catch { return false; } };
 
+// ---------- LOGIN buat akses publik (Tailscale Funnel) ----------
+// Request lewat Funnel (dari internet) bawa header Tailscale-Funnel-Request -> wajib login password (studio/akses.txt, JANGAN di-commit).
+// Akses dari WiFi rumah / tailnet / pekerja PC nggak lewat Funnel -> tetap tanpa login.
+const crypto = require('crypto'), AKSES = path.join(__dirname, 'akses.txt');
+const sandi = () => { try { return fs.readFileSync(AKSES, 'utf8').trim(); } catch { return ''; } };
+const tokenDari = s => crypto.createHash('sha256').update('lebihfit|' + s).digest('hex');
+const kukis = req => Object.fromEntries(String(req.headers.cookie || '').split(/;\s*/).filter(x => x.includes('=')).map(x => { const i = x.indexOf('='); return [x.slice(0, i), x.slice(i + 1)]; }));
+const lewatFunnel = req => !!req.headers['tailscale-funnel-request'];
+const sudahLogin = req => { const s = sandi(); if (!s) return false; const t = kukis(req).lf || '', ok = tokenDari(s); return t.length === ok.length && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(ok)); };
+const gagalLogin = {};
+function cekLogin(req, res, u, json) {
+  if (u.pathname === '/api/login' && req.method === 'POST') {
+    let b = ''; req.on('data', d => b += d); req.on('end', () => {
+      let d = {}; try { d = JSON.parse(b); } catch {}
+      const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim(), g = gagalLogin[ip] || [0, 0], s = sandi();
+      if (g[0] >= 5 && Date.now() - g[1] < 60e3) return json({ ok: 0, error: 'Kebanyakan salah, tunggu 1 menit.' }, 429);
+      if (!s) return json({ ok: 0, error: 'Password belum diatur di server (studio/akses.txt).' }, 403);
+      if (String(d.pass || '') === s) { delete gagalLogin[ip]; res.setHeader('Set-Cookie', `lf=${tokenDari(s)}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`); return json({ ok: 1 }); }
+      gagalLogin[ip] = [g[0] + 1, Date.now()]; json({ ok: 0, error: 'Password salah.' }, 401);
+    }); return true;
+  }
+  if (u.pathname === '/api/logout' && req.method === 'POST') { res.setHeader('Set-Cookie', 'lf=; Path=/; Max-Age=0'); json({ ok: 1 }); return true; }
+  if (!lewatFunnel(req) || sudahLogin(req)) return false;
+  if (u.pathname === '/' || u.pathname === '/sw.js' || u.pathname.startsWith('/app/')) return false;   // halaman + logo boleh (layar login)
+  json({ error: 'login', login: 1 }, 401); return true;
+}
+
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = (o, c = 200) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (cekLogin(req, res, u, json)) return;
   if (u.pathname === '/') return sendFile(req, res, path.join(__dirname, 'index.html'), 'text/html; charset=utf-8');
   if (u.pathname === '/api/files') return json(listFiles());
   if (u.pathname === '/api/tandai' && req.method === 'POST') {          // centang "sudah diupload" di folder output
@@ -376,6 +411,15 @@ http.createServer((req, res) => {
       const aset = (Array.isArray(d.aset) ? d.aset : []).map(a => ({ file: path.basename(String(a.file || '')), prompt: String(a.prompt || '').slice(0, 4000) })).filter(a => a.file && fs.existsSync(path.join(ASET, a.file)));
       for (const a of aset) fs.writeFileSync(path.join(ASET, a.file + '.prompt.txt'), a.prompt);
       if (refs.some(r => !isUrl(r))) return json({ error: 'Ada link referensi yang bukan link valid.' }, 400);
+      // jenis: video (default) | carousel (slide: 'auto' / 3-15) | quotes (1 slide) — carousel/quotes cuma dari link, isinya dibaca dari transkripnya
+      const jenis = ['carousel', 'quotes'].includes(d.jenis) ? d.jenis : 'video';
+      if (jenis !== 'video') {
+        if (up || !isUrl(raw)) return json({ error: 'Carousel/quotes butuh link.' }, 400);
+        const n = Math.round(+d.slide), slide = jenis === 'quotes' ? 1 : n >= 3 && n <= 15 ? n : 'auto';
+        const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan', jenis, slide,
+          video: { status: 'menunggu bahan' }, aset: [], items: [{ folder: 'raw', url: raw, sumber: 'link', status: 'antri' }] };
+        jobs.push(job); save(); tulisBrief(job); processJob(job); return json(job);
+      }
       const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
         video: { status: 'menunggu bahan' }, aset, items: [up ? { folder: 'raw', url: 'upload: ' + up, upload: up, ...pilihSuara(d.suara, 'upload'), status: 'antri' } : { folder: 'raw', url: raw, ...pilihSuara(d.suara, 'link'), status: 'antri' }, ...refs.map(r => ({ folder: 'referensi', url: r, status: 'antri' }))] };
       job.audio = pilihAudio(d.audio, job.items[0].suara);
@@ -416,11 +460,14 @@ async function mulaiTailscale() {
   // up: kalau belum login, keluar link login -> ditampilkan di /api/tailscale
   tsc(['up', '--hostname=lebihfit', '--timeout=0'], l => { const m = /https:\/\/login\.tailscale\.com\/\S+/.exec(l); if (m) { ts.login = m[0]; ts.status = 'perlu login'; } })
     .then(async () => { ts.login = ''; await tsCek(); await tsc(['serve', '--bg', '--http=80', 'http://127.0.0.1:' + PORT]);
-      // HTTPS (syarat install jadi aplikasi HP) — butuh "HTTPS Certificates" aktif di admin Tailscale
+      // HTTPS publik lewat Funnel (bisa dibuka tanpa Tailscale, kayak Magnolia) — dikunci password (akses.txt).
+      // Belum ada password -> cuma Serve (privat tailnet), biar Studio nggak kebuka bebas ke internet.
       ts.https = 'mencoba';
-      const h = tsc(['serve', '--bg', '--https=443', 'http://127.0.0.1:' + PORT], l => { const m = /https:\/\/login\.tailscale\.com\/\S+/.exec(l); if (m) ts.httpsLink = m[0]; });
+      const publik = !!sandi();
+      const h = tsc([publik ? 'funnel' : 'serve', '--bg', '--https=443', 'http://127.0.0.1:' + PORT], l => { const m = /https:\/\/login\.tailscale\.com\/\S+/.exec(l); if (m) ts.httpsLink = m[0]; });
       const hasil = await Promise.race([h, new Promise(r => setTimeout(() => r(null), 20000))]);
-      ts.https = hasil && hasil.code === 0 ? 'aktif' : 'belum aktif'; if (hasil) ts.httpsPesan = hasil.tail.slice(-300); });
+      ts.https = hasil && hasil.code === 0 ? 'aktif' : 'belum aktif'; ts.funnel = publik && hasil && hasil.code === 0 ? 'aktif' : publik ? 'gagal' : 'mati (akses.txt belum ada)';
+      if (hasil) ts.httpsPesan = hasil.tail.slice(-300); });
   setInterval(tsCek, 30e3); setTimeout(tsCek, 8000);
 }
 mulaiTailscale().catch(e => { ts.status = 'gagal: ' + e.message; });

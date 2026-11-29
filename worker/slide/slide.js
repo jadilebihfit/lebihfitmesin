@@ -1,0 +1,289 @@
+// Carousel / Quotes @lebihfit: link -> Claude riset jurnal + nulis slide -> lukisan public domain (Met + Wikimedia Commons)
+// -> screenshot jurnal (kalimat penting di-highlight) -> render 1080x1350 gaya klasik -> Claude cek hasil -> output/<tgl judul>/01.jpg.. + caption.txt
+const fs = require('fs'), path = require('path'), { pathToFileURL } = require('url');
+const UA = 'LebihfitStudio/1.0 (personal carousel tool)';
+const TPL = path.join(__dirname, 'template.html');
+const ALAT_RISET = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'WebSearch', 'WebFetch'];
+const TIPE = ['cover', 'teks', 'kertas', 'jurnal', 'kutipan', 'cta'];
+const no2 = i => String(i + 1).padStart(2, '0');
+
+async function getJson(url) {
+  const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30e3) });
+  if (!r.ok) throw new Error(url + ' -> ' + r.status);
+  return r.json();
+}
+
+// ---------- lukisan ----------
+async function dariMet(q, n) {
+  const s = await getJson(`https://collectionapi.metmuseum.org/public/collection/v1.1/search?q=${encodeURIComponent(q)}&hasImages=true&departmentId=11&limit=${n * 2}`);
+  const L = [];
+  for (const id of (s.objectIDs || []).slice(0, n * 2)) {
+    if (L.length >= n) break;
+    try { const o = await getJson('https://collectionapi.metmuseum.org/public/collection/v1/objects/' + id);
+      if (o.isPublicDomain && o.primaryImage) L.push({ id: 'met' + id, kecil: o.primaryImageSmall || o.primaryImage, besar: o.primaryImage, judul: o.title, oleh: o.artistDisplayName, asal: 'The Met (public domain)' }); } catch {}
+  }
+  return L;
+}
+async function dariCommons(q, n) {
+  const u = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6' +
+    `&gsrsearch=${encodeURIComponent(q + ' painting filetype:bitmap')}&gsrlimit=${n * 3}&prop=imageinfo&iiprop=url|size|extmetadata&iiurlwidth=1600&iiextmetadatafilter=LicenseShortName|Artist`;
+  const j = await getJson(u);
+  const P = Object.values((j.query && j.query.pages) || {}).sort((a, b) => a.index - b.index);
+  return P.map(p => ({ p, ii: (p.imageinfo || [])[0] })).filter(({ ii }) => ii && ii.width >= 900 && ii.height >= 700 &&
+    /public domain|^pd|cc0/i.test(((ii.extmetadata || {}).LicenseShortName || {}).value || '') &&
+    !/photo|foto|IWM|Q\d{5,}|poster|map|plan|diagram|engraving|etching|lithograph|book cover|manuscript|stamp|coin/i.test(p.title))   // cuma lukisan, bukan foto/peta/grafis
+    .slice(0, n).map(({ p, ii }) => ({ id: 'wc' + p.pageid, kecil: ii.thumburl, besar: ii.thumburl, judul: p.title.replace(/^File:/, '').replace(/\.\w+$/, ''), oleh: String(((ii.extmetadata || {}).Artist || {}).value || '').replace(/<[^>]+>/g, '').slice(0, 60), asal: 'Wikimedia Commons (public domain)' }));
+}
+// Met & Commons nyari pakai SEMUA kata -> kalau hasilnya dikit, kata kuncinya dilonggarin (buang kata sambung, pendekin)
+function variasi(q) {
+  const K = String(q).toLowerCase().replace(/[^a-z\s-]/g, ' ').split(/\s+/).filter(w => w && !/^(a|an|the|at|in|on|of|by|with|and|to|for|from|classical|painting|steadily|quietly)$/.test(w));
+  return [...new Set([q, K.join(' '), K.slice(0, 3).join(' '), K.slice(0, 2).join(' '), K.slice(-2).join(' '), K[0]].filter(s => s && s.trim()))];
+}
+async function kandidat(q, dipakai) {
+  const L = [], seen = new Set(dipakai);
+  for (const v of variasi(q)) {
+    if (L.length >= 6) break;
+    const [a, b] = await Promise.all([dariMet(v, 4).catch(() => []), dariCommons(v, 5).catch(() => [])]);
+    for (let i = 0; L.length < 8 && (i < a.length || i < b.length); i++) for (const x of [b[i], a[i]]) if (x && !seen.has(x.id) && L.length < 8) { seen.add(x.id); L.push(x); }
+  }
+  return L;
+}
+async function unduhGambar(url, ke, H) {
+  const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(90e3) });
+  if (!r.ok) throw new Error('gambar ' + r.status);
+  const tmp = ke + '.src'; fs.writeFileSync(tmp, Buffer.from(await r.arrayBuffer()));
+  const x = await H.run('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', "scale='min(1800,iw)':-2", '-q:v', '3', ke]);
+  fs.rmSync(tmp, { force: true });
+  if (x.code !== 0) throw new Error('ffmpeg gambar: ' + x.err.slice(-200));
+}
+
+// ---------- browser ----------
+async function browser(H) { const { chromium } = require(path.join(H.KIT, 'node_modules', 'playwright-core')); return chromium.launch({ executablePath: H.CHROME }); }
+
+// lembar kandidat (8 lukisan bernomor) biar Claude bisa milih sambil lihat
+async function lembarKandidat(b, L, ke, info) {
+  const p = await b.newPage({ viewport: { width: 1600, height: 1000 } });
+  try {
+    await p.setContent(`<body style="margin:0;background:#111;font:600 22px sans-serif;color:#fff"><div style="padding:10px 14px">${info}</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0 8px">` +
+      L.map((x, i) => `<div style="position:relative;height:440px;background:#222"><img src="${x.kecil}" style="width:100%;height:100%;object-fit:contain"><b style="position:absolute;left:8px;top:6px;background:#C6F432;color:#111;padding:2px 12px;border-radius:9px;font-size:30px">${i + 1}</b></div>`).join('') + '</div></body>', { waitUntil: 'networkidle', timeout: 90e3 }).catch(() => {});
+    await p.screenshot({ path: ke, type: 'jpeg', quality: 70 });
+  } finally { await p.close(); }
+}
+
+// screenshot halaman jurnal; kalimat 'kutip' di-highlight kuning lalu di-scroll ke tengah
+async function shotJurnal(b, J, ke) {
+  const p = await b.newPage({ viewport: { width: 680, height: 900 }, deviceScaleFactor: 2.2, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36' });
+  try {
+    const r = await p.goto(J.url, { waitUntil: 'domcontentloaded', timeout: 60e3 });
+    await p.waitForTimeout(2500);
+    const st = r ? r.status() : 0, judul = await p.title();
+    if (st >= 400 || /just a moment|captcha|access denied|attention required|page not found|404/i.test(judul)) return { ok: false, alasan: `halaman nggak kebuka (status ${st}, "${judul.slice(0, 60)}")` };
+    const ada = await p.evaluate(k => {
+      document.documentElement.style.zoom = '1.3';   // teks jurnal lebih gede di slide
+      for (const s of document.querySelectorAll('header,footer,nav,[class*=cookie],[id*=cookie],[class*=banner],[class*=consent],[id*=consent],.usa-banner,[class*=popup],[class*=modal]')) if (!s.querySelector('h1')) s.style.display = 'none';
+      for (const s of document.querySelectorAll('body *')) { const ps = getComputedStyle(s).position; if ((ps === 'fixed' || ps === 'sticky') && !s.querySelector('h1')) s.style.display = 'none'; }
+      const nz = t => t.replace(/\s+/g, ' ').toLowerCase();
+      const cari = nz(k || '').trim(); if (!cari) return false;
+      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const coba = c => { w.currentNode = document.body; let n; while ((n = w.nextNode())) { const t = nz(n.nodeValue), i = t.indexOf(c); if (i < 0) continue;
+          // pemetaan index setelah normalisasi spasi -> index asli
+          const asli = n.nodeValue; let a = 0, j = 0; while (j < i && a < asli.length) { if (/\s/.test(asli[a])) { while (a < asli.length && /\s/.test(asli[a])) a++; j++; } else { a++; j++; } }
+          let e = a, m = 0; while (m < c.length && e < asli.length) { if (/\s/.test(asli[e])) { while (e < asli.length && /\s/.test(asli[e])) e++; m++; } else { e++; m++; } }
+          const rg = document.createRange(); rg.setStart(n, a); rg.setEnd(n, e); const mk = document.createElement('mark');
+          mk.style.cssText = 'background:#FFE14D;color:#111;padding:2px 0'; rg.surroundContents(mk); mk.scrollIntoView({ block: 'center' }); return true; } return false; };
+      if (coba(cari)) return true;
+      const kata = cari.split(' '); for (let n = Math.min(8, kata.length); n >= 4; n--) if (coba(kata.slice(0, n).join(' '))) return true;
+      return false;
+    }, J.kutip || '');
+    if (!ada) await p.evaluate(() => { const h = document.querySelector('h1'); if (h) h.scrollIntoView({ block: 'start' }); window.scrollBy(0, -30); });
+    await p.waitForTimeout(400);
+    // ada kalimat yang disorot -> crop di sekitarnya (lebih kebaca di slide), kalau nggak -> bagian atas (judul)
+    const mk = ada ? await p.evaluate(() => { const m = document.querySelector('mark'), r = m.getBoundingClientRect();
+      let b = m.parentElement; while (b && b.parentElement && getComputedStyle(b).display === 'inline') b = b.parentElement;   // paragraf tempat kalimatnya
+      const k = b ? b.getBoundingClientRect() : { left: 0, right: 1000 }; return { top: r.top, left: k.left, right: k.right }; }) : null;
+    let clip = { x: 0, y: 0, width: 680, height: 460 };
+    if (mk) { const x = Math.max(0, mk.left - 26), w = Math.min(680 - x, Math.max(480, mk.right - mk.left + 52)), h = Math.round(w * 0.68);
+      clip = { x, y: Math.max(0, Math.min(900 - h, mk.top - h * 0.38)), width: w, height: h }; }
+    await p.screenshot({ path: ke, type: 'png', clip });
+    return { ok: true, sorot: ada };
+  } catch (e) { return { ok: false, alasan: 'gagal buka: ' + e.message.split('\n')[0] }; }
+  finally { await p.close(); }
+}
+
+// render semua slide -> hasil/01.jpg ...
+async function renderSemua(b, dir, J) {
+  fs.mkdirSync(path.join(dir, 'hasil'), { recursive: true });
+  for (const f of fs.readdirSync(path.join(dir, 'hasil'))) fs.rmSync(path.join(dir, 'hasil', f));
+  const html = fs.readFileSync(TPL, 'utf8').replace('<script>', '<script>window.DATA=' + JSON.stringify(J).replace(/</g, '\\u003c') + ';</script><script>');
+  fs.writeFileSync(path.join(dir, 'page.html'), html);
+  const p = await b.newPage({ viewport: { width: 1080, height: 1350 } });
+  const err = [], masalah = [];
+  p.on('pageerror', e => err.push(e.message));
+  try {
+    await p.goto(pathToFileURL(path.join(dir, 'page.html')).href, { waitUntil: 'networkidle', timeout: 60e3 });
+    await p.evaluate(() => window.READY);
+    for (let i = 0; i < J.slides.length; i++) {
+      const m = await p.evaluate(i => render(i), i).catch(e => ['ERROR: ' + e.message]);
+      for (const x of m || []) masalah.push(`slide ${i + 1}: ${x}`);
+      await p.screenshot({ path: path.join(dir, 'hasil', no2(i) + '.jpg'), type: 'jpeg', quality: 93 });
+    }
+  } finally { await p.close(); }
+  return [...err.map(e => 'ERROR JS: ' + e), ...masalah];
+}
+
+function cekData(J, mau) {
+  const S = [];
+  if (!J || !Array.isArray(J.slides) || !J.slides.length) return ['slides.json harus punya "slides" (array)'];
+  if (mau && J.slides.length !== mau) S.push(`jumlah slide harus ${mau}, sekarang ${J.slides.length}`);
+  J.slides.forEach((s, i) => { if (!TIPE.includes(s.tipe)) S.push(`slide ${i + 1}: tipe "${s.tipe}" nggak dikenal (${TIPE.join('/')})`);
+    if (s.tipe === 'jurnal' && !(J.sumber || []).some(x => x.id == s.sumber)) S.push(`slide ${i + 1}: sumber ${s.sumber} nggak ada di daftar sumber`);
+    if (s.tipe === 'cover' && !(s.baris || []).length) S.push(`slide ${i + 1}: cover butuh "baris"`); });
+  for (const x of J.sumber || []) if (!/^https?:\/\//.test(x.url || '')) S.push(`sumber ${x.id}: url nggak valid`);
+  return S;
+}
+const baca = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+
+async function prosesSlide(tg, H) {
+  const { claude, lapor, log } = H;
+  const id = tg.id, dir = path.join(H.KERJA, id), quotes = tg.jenis === 'quotes';
+  const mau = quotes ? 1 : (+tg.slide > 0 ? +tg.slide : 0);
+  log('== tugas', tg.jenis, id, tg.narasi && tg.narasi.url, 'slide:', mau || 'rekomendasi');
+  fs.rmSync(dir, { recursive: true, force: true });
+  for (const d of ['img', 'ss', 'kandidat', 'hasil']) fs.mkdirSync(path.join(dir, d), { recursive: true });
+  await lapor(id, 'proses', 'siapkan bahan');
+  fs.copyFileSync(path.join(__dirname, 'PANDUAN_SLIDE.md'), path.join(dir, 'PANDUAN_SLIDE.md'));
+  const nar = tg.narasi || {};
+  fs.writeFileSync(path.join(dir, 'bahan.md'), ['# Bahan ' + (quotes ? 'quotes' : 'carousel') + ' ' + id, '',
+    '## Jenis', quotes ? 'QUOTES: tepat 1 slide.' : `CAROUSEL: ${mau ? 'tepat ' + mau + ' slide (termasuk cover dan CTA)' : 'jumlah slide kamu tentukan sendiri (rekomendasi 6-10, termasuk cover dan CTA)'}.`, '',
+    '## Catatan user', tg.catatan || '(tidak ada)', '',
+    '## Sumber konten (link yang dikirim user: ' + (nar.url || '-') + ')', nar.info || '', '### Transkrip', nar.transkrip || '(kosong)'].join('\n'));
+
+  // 1) riset + naskah slide
+  await lapor(id, 'proses', 'Claude riset jurnal + nulis slide');
+  await claude(dir, `Baca PANDUAN_SLIDE.md sampai habis, lalu bahan.md. Riset jurnal/penelitian yang valid pakai WebSearch + WebFetch (buka halamannya, pastikan bener). ` +
+    `Lalu tulis 2 file: slides.json dan caption.txt sesuai PANDUAN_SLIDE.md. ${quotes ? 'Ini QUOTES: slides isinya tepat 1 slide.' : mau ? `Tepat ${mau} slide.` : 'Jumlah slide kamu tentukan (6-10).'} Jangan buat file lain.`, 'naskah', ALAT_RISET);
+  const fj = path.join(dir, 'slides.json');
+  let J, salah;
+  for (let k = 0; k < 2; k++) {
+    try { J = baca(fj); salah = cekData(J, mau); } catch (e) { salah = ['slides.json nggak kebaca: ' + e.message]; }
+    if (!salah.length) break;
+    if (k === 1) throw new Error('slides.json masih salah: ' + salah.join(' | ').slice(0, 300));
+    await claude(dir, `slides.json ada masalah:\n- ${salah.join('\n- ')}\nPerbaiki slides.json sesuai PANDUAN_SLIDE.md. Jangan ubah file lain.`, 'fixdata', ALAT_RISET);
+  }
+  if (!fs.existsSync(path.join(dir, 'caption.txt'))) throw new Error('Claude nggak nulis caption.txt');
+
+  const b = await browser(H);
+  try {
+    // 2) cek + screenshot jurnal
+    const dipakaiSumber = () => new Set(J.slides.filter(s => s.tipe === 'jurnal').map(s => String(s.sumber)));
+    const shotSemua = async () => {
+      const gagal = [];
+      for (const s of J.sumber || []) {
+        const ke = path.join(dir, 'ss', 'sumber' + s.id + '.png'), r = await shotJurnal(b, s, ke);
+        if (r.ok) { s._ss = 'ss/sumber' + s.id + '.png'; s._sorot = r.sorot; } else { delete s._ss; gagal.push(`sumber ${s.id} (${s.url}): ${r.alasan}`); }
+        log('jurnal', s.id, r.ok ? 'ok' + (r.sorot ? ' + sorot' : ' (kalimat nggak ketemu)') : r.alasan);
+      }
+      return gagal;
+    };
+    if ((J.sumber || []).length) {
+      await lapor(id, 'proses', 'cek + screenshot jurnal');
+      let gagal = await shotSemua();
+      const penting = gagal.filter(g => dipakaiSumber().has(g.split(' ')[1]));
+      if (penting.length) {
+        await lapor(id, 'proses', 'Claude ganti sumber yang nggak kebuka');
+        await claude(dir, `Halaman sumber ini nggak bisa dibuka buat di-screenshot:\n- ${penting.join('\n- ')}\nGanti url-nya ke halaman yang bisa dibuka (pmc.ncbi.nlm.nih.gov/articles/PMC.../ atau europepmc.org/article/MED/<PMID>, JANGAN pubmed.ncbi.nlm.nih.gov / situs penerbit) untuk penelitian yang SAMA, ` +
+          `atau ganti penelitiannya kalau memang nggak valid (cek pakai WebFetch). Update juga "kutip" (kalimat persis dari halaman itu) dan caption.txt kalau sumbernya berubah. Hapus field yang diawali _ kalau ada. Jangan ubah file lain.`, 'fixsumber', ALAT_RISET);
+        J = baca(fj); gagal = await shotSemua();
+      }
+      fs.writeFileSync(path.join(dir, 'sumber_status.txt'), gagal.length ? gagal.join('\n') : 'semua sumber kebuka');
+    }
+
+    // 3) lukisan: kandidat dari Met + Commons -> Claude pilih sambil lihat
+    await lapor(id, 'proses', 'cari lukisan');
+    const cand = {};
+    const ringkas = [];
+    for (let i = 0; i < J.slides.length; i++) {
+      const s = J.slides[i]; if (!s.lukisan) continue;
+      const L = await kandidat(s.lukisan, []);
+      if (!L.length) { log('lukisan kosong buat', s.lukisan); continue; }
+      cand[i] = L;
+      await lembarKandidat(b, L, path.join(dir, 'kandidat', 's' + no2(i) + '.jpg'), `Slide ${i + 1} (${s.tipe}, teks di ${s.posisi || 'tengah'}) — cari: "${s.lukisan}"`);
+      ringkas.push(`kandidat/s${no2(i)}.jpg = slide ${i + 1}: ` + L.map((x, k) => `${k + 1}. ${x.judul}${x.oleh ? ' — ' + x.oleh : ''}`).join(' | '));
+    }
+    fs.writeFileSync(path.join(dir, 'kandidat', 'daftar.txt'), ringkas.join('\n'));
+    if (Object.keys(cand).length) {
+      await lapor(id, 'proses', 'Claude pilih lukisan');
+      await claude(dir, `Lihat semua gambar di kandidat/ (baca kandidat/daftar.txt juga) dan slides.json. Tiap file kandidat/sNN.jpg berisi lukisan bernomor 1-8 buat slide NN. ` +
+        `Pilih satu per slide sesuai aturan "Milih lukisan" di PANDUAN_SLIDE.md. Yang paling penting: lukisannya HARUS nyambung sama isi teks slide itu (baca teksnya di slides.json). ` +
+        `Kalau nggak ada kandidat yang nyambung, atau isinya foto/peta/gambar hitam-putih, JANGAN dipaksa: pakai "cari" dengan kata kunci baru yang pendek (2-3 kata, adegan konkret). Tulis pilih.json: {"<nomor slide>": {"no": <nomor kandidat>, "fokus": "<x% y%>"}} ` +
+        `atau {"<nomor slide>": {"cari": "<kata kunci bahasa Inggris baru>"}} kalau semuanya nggak cocok. Lukisan yang sama jangan dipakai di dua slide. Hanya tulis pilih.json.`, 'pilih', ['Read', 'Write', 'Glob']);
+      let P = {}; try { P = baca(path.join(dir, 'pilih.json')); } catch (e) { log('pilih.json rusak, pakai kandidat pertama'); }
+      const ambil = i => P[i + 1] || P[String(i + 1)] || {};
+      // putaran 2: slide yang minta "cari" -> kandidat baru, dipilih lagi sambil dilihat
+      const ulang = Object.keys(cand).filter(k => ambil(+k).cari);
+      if (ulang.length) {
+        await lapor(id, 'proses', 'cari lukisan lagi');
+        const R = [];
+        for (const k of ulang) { const L2 = await kandidat(ambil(+k).cari, []).catch(() => []); if (!L2.length) continue; cand[k] = L2;
+          await lembarKandidat(b, L2, path.join(dir, 'kandidat', 's' + no2(+k) + '_2.jpg'), `Slide ${+k + 1} putaran 2 — cari: "${ambil(+k).cari}"`);
+          R.push(`kandidat/s${no2(+k)}_2.jpg = slide ${+k + 1}: ` + L2.map((x, n) => `${n + 1}. ${x.judul}`).join(' | ')); }
+        if (R.length) {
+          fs.writeFileSync(path.join(dir, 'kandidat', 'daftar2.txt'), R.join('\n'));
+          await claude(dir, `Putaran 2: lihat gambar kandidat/*_2.jpg (daftar di kandidat/daftar2.txt). Pilih yang paling nyambung sama teks slide itu. ` +
+            `Tulis pilih2.json: {"<nomor slide>": {"no": <nomor kandidat>, "fokus": "<x% y%>"}}. Wajib pilih salah satu. Hanya tulis pilih2.json.`, 'pilih2', ['Read', 'Write', 'Glob']);
+          try { const P2 = baca(path.join(dir, 'pilih2.json')); for (const [k, v] of Object.entries(P2)) P[k] = v; } catch { for (const k of ulang) P[+k + 1] = { no: 1 }; }
+        }
+      }
+      const dipakai = new Set();
+      for (const [k, L] of Object.entries(cand)) {
+        const i = +k, s = J.slides[i], pk = ambil(i);
+        let x = L[(+pk.no || 1) - 1];
+        if (!x || dipakai.has(x.id)) x = L.find(c => !dipakai.has(c.id)) || x;
+        if (pk.fokus) s.fokus = pk.fokus;
+        try { await unduhGambar(x.besar, path.join(dir, 'img', 's' + no2(i) + '.jpg'), H); s._img = 'img/s' + no2(i) + '.jpg'; s._lukisan = `${x.judul}${x.oleh ? ' — ' + x.oleh : ''} (${x.asal})`; dipakai.add(x.id); }
+        catch (e) { log('gagal unduh lukisan', x.besar, e.message); }
+      }
+      fs.writeFileSync(fj, JSON.stringify(J, null, 1));
+    }
+
+    // 4) render + Claude cek hasilnya
+    await lapor(id, 'proses', 'render slide');
+    let masalah = await renderSemua(b, dir, J);
+    if (masalah.some(m => /ERROR/.test(m))) throw new Error(masalah.join(' | ').slice(0, 300));
+    await lapor(id, 'proses', 'Claude cek hasil');
+    const sebelum = fs.readFileSync(fj, 'utf8');
+    await claude(dir, `Slide sudah dirender ke hasil/01.jpg dst. LIHAT SEMUA gambarnya satu per satu, lalu cek pakai "Checklist hasil" di PANDUAN_SLIDE.md.` +
+      (masalah.length ? `\nCatatan otomatis dari render:\n- ${masalah.join('\n- ')}` : '') +
+      `\nKalau ada yang perlu dibenerin, ubah slides.json (jangan hapus field yang diawali _ kecuali mau ganti lukisan lewat "ganti_lukisan"). Kalau semua udah bagus, jangan ubah apa-apa. Tulis ringkasan 1-3 kalimat.`, 'cek', ['Read', 'Edit', 'Write', 'Glob']);
+    if (fs.readFileSync(fj, 'utf8') !== sebelum) {
+      J = baca(fj);
+      for (let i = 0; i < J.slides.length; i++) { const s = J.slides[i]; if (!s.ganti_lukisan) continue;
+        const L = await kandidat(s.ganti_lukisan, []).catch(() => []);
+        if (L[0]) try { await unduhGambar(L[0].besar, path.join(dir, 'img', 's' + no2(i) + '.jpg'), H); s._img = 'img/s' + no2(i) + '.jpg'; s._lukisan = `${L[0].judul} (${L[0].asal})`; } catch {}
+        delete s.ganti_lukisan; }
+      fs.writeFileSync(fj, JSON.stringify(J, null, 1));
+      await lapor(id, 'proses', 'render ulang');
+      masalah = await renderSemua(b, dir, J);
+      if (masalah.some(m => /ERROR/.test(m))) throw new Error(masalah.join(' | ').slice(0, 300));
+    }
+  } finally { await b.close(); }
+
+  // 5) upload ke output/<tgl judul>/
+  await lapor(id, 'proses', 'upload ke output');
+  const judul = String(J.judul || (quotes ? 'quotes' : 'carousel')).replace(/[<>:"/\\|?*\x00-\x1f]+/g, '').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 80) || 'carousel';
+  const nama = new Date().toISOString().slice(0, 10).replace(/-/g, '') + ' ' + (quotes ? 'Quotes ' : 'Carousel ') + judul;
+  const kredit = J.slides.map((s, i) => s._lukisan ? `Slide ${i + 1}: ${s._lukisan}` : '').filter(Boolean);
+  if (kredit.length) fs.appendFileSync(path.join(dir, 'caption.txt'), '\n\n---\n(catatan internal, nggak usah di-post) Lukisan:\n' + kredit.join('\n') + '\n');
+  const F = fs.readdirSync(path.join(dir, 'hasil')).filter(f => /\.jpg$/.test(f)).sort().map(f => [path.join(dir, 'hasil', f), f]);
+  F.push([path.join(dir, 'caption.txt'), 'caption.txt']);
+  for (const [f, n] of F) {
+    const r = await fetch(`${H.NAS}/api/upload?ke=output&folder=${encodeURIComponent(nama)}&nama=${encodeURIComponent(n)}`, { method: 'POST', body: fs.readFileSync(f) });
+    if (!r.ok) throw new Error('upload gagal ' + n);
+  }
+  const resep = path.join(H.KIT, 'hasil', nama); fs.mkdirSync(resep, { recursive: true });
+  for (const f of ['slides.json', 'caption.txt', 'bahan.md', 'pilih.json', 'sumber_status.txt']) if (fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(dir, f), path.join(resep, f));
+  await lapor(id, 'siap', 'selesai', { hasil: nama, pesan: J.judul || nama });
+  log('== selesai', id, '->', nama);
+}
+
+module.exports = { prosesSlide, renderSemua, browser, shotJurnal, kandidat };
