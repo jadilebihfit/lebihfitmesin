@@ -38,14 +38,14 @@ Kamu bikin konten foto Instagram (4:5, 1080x1350) buat akun fitness **@lebihfit*
  "judul": "Tidur Kurang Bikin Gagal Cutting",
  "label": {"tl": "@LEBIHFIT", "tr": "NGOBROL GYM", "bl": "LEBIHFIT", "br": "EPISODE TIDUR"},
  "slides": [
-  {"tipe":"cover","lukisan":"exhausted woman asleep in chair","posisi":"bawah","rata":"kiri",
+  {"tipe":"cover","lukisan":"sleeping","posisi":"bawah","rata":"kiri",
    "baris":[{"t":"lo cutting","uk":"m"},{"t":"TAPI","uk":"l","gaya":"kapital"},{"t":"begadang?","uk":"xl","gaya":"italic emas"}],
    "sub":"**tidur** ngaruh ke **lemak** lo"},
-  {"tipe":"teks","lukisan":"night candle lit room man awake","posisi":"tengah","teks":"Lo udah defisit kalori, cardio rajin.\n\nTapi tiap malem tidur 5 jam.\n**Ya pantes timbangan lo nyangkut.**"},
-  {"tipe":"jurnal","lukisan":"scholar reading book by window","sumber":1,"teks":"Diet sama-sama, bedanya cuma **jam tidur**.\nYang tidur pendek: lemak kebakar ==turun 55%==, yang ilang malah otot."},
-  {"tipe":"kertas","lukisan":"quiet bedroom morning light","teks":"Jadi tidur itu **bukan bonus**.\nItu bagian dari program lo."},
-  {"tipe":"kutipan","lukisan":"peaceful sleeping child","teks":"Otot dibangun di gym, *dijadiin* pas lo tidur.","oleh":"anak gym yang udah tobat begadang"},
-  {"tipe":"cta","lukisan":"open door sunrise landscape","teks":"Bingung mulai dari mana?\n\n**Cek link di bio.** Ada ==tools transformasi badan lengkap== dari nol: pola makan, tidur, olahraga.","bawah":"save dulu biar nggak lupa"}
+  {"tipe":"teks","lukisan":"exhausted","posisi":"tengah","teks":"Lo udah defisit kalori, cardio rajin.\n\nTapi tiap malem tidur 5 jam.\n**Ya pantes timbangan lo nyangkut.**"},
+  {"tipe":"jurnal","lukisan":"torso","sumber":1,"teks":"Diet sama-sama, bedanya cuma **jam tidur**.\nYang tidur pendek: lemak kebakar ==turun 55%==, yang ilang malah otot."},
+  {"tipe":"kertas","lukisan":"harvesters resting","teks":"Jadi tidur itu **bukan bonus**.\nItu bagian dari program lo."},
+  {"tipe":"kutipan","lukisan":"Endymion","teks":"Otot dibangun di gym, *dijadiin* pas lo tidur.","oleh":"anak gym yang udah tobat begadang"},
+  {"tipe":"cta","lukisan":"Herakles","teks":"Bingung mulai dari mana?\n\n**Cek link di bio.** Ada ==tools transformasi badan lengkap== dari nol: pola makan, tidur, olahraga.","bawah":"save dulu biar nggak lupa"}
  ],
  "sumber": [
   {"id":1,"judul":"Insufficient sleep undermines dietary efforts to reduce adiposity","penulis":"Nedeltcheva et al.","tahun":2010,"jurnal":"Ann Intern Med",
@@ -70,19 +70,32 @@ Kamu bikin konten foto Instagram (4:5, 1080x1350) buat akun fitness **@lebihfit*
 - Markup teks: `**tebal**`, `*miring*`, `__garis bawah__`, `==sorot==` (kotak terang di belakang teks), `[[emas]]`, `\n` = baris baru, `\n\n` = paragraf. Pakai 1–2 penekanan per slide aja.
 - `label`: teks kecil di pojok (huruf kapital, spasi lebar). `tl`/`tr` muncul di semua slide, `bl`/`br` cuma di cover. Isi dengan nama akun + nama seri/topik singkat.
 
-## 5. Milih lukisan (background HARUS sesuai pembahasan)
-- Tiap slide punya lukisan sendiri yang **nyambung sama isi slide itu**, jangan random dan jangan sama semua. Contoh:
-  - tidur/begadang → "man asleep at table", "woman sleeping in chair", "candle night room"
-  - makan/pola makan → "peasant family meal", "still life bread meat", "dinner table feast", "fruit market"
-  - latihan/angkat beban/kuat → "blacksmith forge", "laborers lifting stones", "wrestlers", "harvest workers", "Hercules"
-  - capek/stres/nyerah → "exhausted worker", "melancholy man sitting", "stormy sea ship"
-  - konsisten/proses/perjalanan → "man walking country road", "climber mountain", "farmer plowing field"
-  - hasil/menang/percaya diri → "portrait proud gentleman", "triumph", "sunrise landscape"
-  - jurnal/ilmu → "scholar reading", "library study", "doctor examining"
-- Kata kunci: 2–5 kata bahasa Inggris, deskripsikan **adegannya**, jangan nama pelukis.
-- Saat milih dari kandidat: pilih yang **paling nyambung sama isi slide**. Hindari ketelanjangan, kekerasan/darah, dan tema yang terlalu religius. Cari yang punya ruang kosong di sisi `posisi` teks. Mood gelap-hangat (coklat, olive, krem) paling cocok. Hindari foto, ilustrasi modern, peta, atau kertas teks.
-- `fokus` = bagian penting lukisan yang harus kelihatan (misal wajah di `"60% 30%"`).
-- Slide `jurnal` & `cta`: lukisannya cuma latar redup, jadi pilih yang tenang/sederhana.
+## 5. Milih background (WAJIB nyambung sama GYM + isi slide)
+Ini akun gym. Background harus langsung kerasa "gym / badan / kekuatan", atau objek yang lagi dibahas (makanan, tidur). **DILARANG** adegan random yang nggak ada hubungannya: pesta, pasar, kedai, pemandangan kosong, interior rumah, potret orang biasa, religi.
+
+Sumbernya patung Yunani/Romawi (marmer/perunggu: atlet, Herakles, torso berotot), lukisan klasik, dan lukisan atlet. Patung atlet itu gaya "aesthetic gym" yang lagi rame, jadi **utamain patung buat topik otot/badan/latihan**.
+
+### Bank kata kunci (udah dites ngeluarin hasil), pilih yang paling cocok sama isi slide:
+| Isi slide | Kata kunci `lukisan` |
+|---|---|
+| otot, badan ideal, aesthetic, hasil latihan, hipertrofi | `Farnese Hercules`, `Belvedere Torso`, `Discobolus`, `Doryphoros`, `Hercules statue`, `marble torso` |
+| angkat beban, kekuatan, progressive overload, ego lifting | `Farnese Hercules`, `Atlas statue`, `Laocoon`, `Hercules`, `blacksmith` |
+| teknik, gerakan, form | `Discobolus`, `Borghese Gladiator`, `wrestlers Uffizi`, `athlete` |
+| cardio, lari, stamina | `runner`, `rowing`, `sculls`, `horse race` |
+| mental, disiplin, konsisten, nggak nyerah | `Boxer at Rest`, `Borghese Gladiator`, `boxer`, `gladiator`, `Spartan` |
+| capek, overtraining, cedera | `Dying Gaul`, `Boxer at Rest`, `dying warrior`, `exhausted` |
+| tidur, recovery, rest day | `sleeping`, `harvesters resting`, `asleep`, `Endymion` |
+| makan, protein, pola makan, diet | `still life meat`, `still life eggs`, `still life fish`, `bread`, `feast` |
+| jurnal / riset (latar redup) | `athlete`, `Herakles`, `torso` (tetap tema badan) |
+- Kata kunci 1–3 kata bahasa Inggris (makin pendek makin banyak hasil). Jangan nama pelukis.
+- Variasikan antar slide (jangan semua Herakles), tapi semuanya tetap tema gym/badan atau objek yang dibahas.
+
+### Waktu milih dari kandidat
+- Pilih yang **paling kerasa gym dan nyambung sama teks slide**. Patung atlet/Herakles/torso berotot > lukisan atlet/kerja fisik > objek yang dibahas.
+- Kalau nggak ada yang nyambung, **jangan dipaksa**: pakai `cari` dengan kata kunci lain dari bank di atas.
+- Hindari: foto modern, peta, ilustrasi, vas/pecahan kecil, adegan kekerasan berdarah, dan ketelanjangan frontal yang vulgar. Patung klasik boleh, tapi atur `fokus` / `latar: zoom` ke dada/bahu/punggung/kepala.
+- Patung foto museum biasanya latarnya polos abu. Cocok pakai `latar: zoom` (zoom 1.4–2) ke badannya, atau `latar: polos` (jadi foto berbingkai).
+- `fokus` = bagian penting yang harus kelihatan (misal dada/bahu patung di "50% 35%").
 
 ## 6. caption.txt
 - Gaya lo-gua santai, 3–6 paragraf pendek: hook → inti → tips praktis 2–3 poin.

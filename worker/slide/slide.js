@@ -7,32 +7,59 @@ const ALAT_RISET = ['Read', 'Write', 'Edit', 'Glob', 'Grep', 'WebSearch', 'WebFe
 const TIPE = ['cover', 'teks', 'kertas', 'jurnal', 'kutipan', 'cta'];
 const no2 = i => String(i + 1).padStart(2, '0');
 
+// API museum nge-blok kalau dibombardir -> antri per situs (jeda), cache di disk 14 hari, kena limit = tunggu lalu coba lagi
+const CACHE = path.join(process.env.LOCALAPPDATA || require('os').tmpdir(), 'lebihfit-seni-cache');
+fs.mkdirSync(CACHE, { recursive: true });
+const JEDA = { 'collectionapi.metmuseum.org': 700, 'commons.wikimedia.org': 1200 }, antri = {};
+const tidur = ms => new Promise(r => setTimeout(r, ms));
 async function getJson(url) {
-  const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30e3) });
-  if (!r.ok) throw new Error(url + ' -> ' + r.status);
-  return r.json();
+  const f = path.join(CACHE, require('crypto').createHash('sha1').update(url).digest('hex') + '.json');
+  try { if (Date.now() - fs.statSync(f).mtimeMs < 14 * 864e5) return JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}
+  const host = new URL(url).host;
+  const giliran = (antri[host] || Promise.resolve()).then(async () => {
+    for (let k = 0; ; k++) {
+      const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30e3) }).catch(e => ({ ok: false, status: 0, e }));
+      await tidur(JEDA[host] || 500);
+      if (r.ok) { const t = await r.text(); try { const j = JSON.parse(t); fs.writeFileSync(f, t); return j; } catch { if (k >= 2) throw new Error(url + ' -> bukan JSON (kena limit?)'); } }
+      else if (r.status === 404 || k >= 2) throw new Error(url + ' -> ' + r.status);
+      await tidur([20e3, 60e3][k] || 60e3);   // 403/429/limit: tunggu dulu
+    }
+  });
+  antri[host] = giliran.catch(() => {});
+  return giliran;
 }
 
 // ---------- lukisan ----------
-async function dariMet(q, n) {
-  const s = await getJson(`https://collectionapi.metmuseum.org/public/collection/v1.1/search?q=${encodeURIComponent(q)}&hasImages=true&departmentId=11&limit=${n * 2}`);
+// Met: 13 = patung Yunani/Romawi (atlet, Herakles, torso — paling "gym"), 11 = lukisan Eropa, 1 = American Wing (Eakins dayung, tinju)
+const MET_DEP = { 13: 'patung', 11: 'lukisan', 1: 'lukisan' };
+async function dariMet(q, n, dep) {
+  const s = await getJson(`https://collectionapi.metmuseum.org/public/collection/v1.1/search?q=${encodeURIComponent(q)}&hasImages=true&departmentId=${dep}&limit=${n * 3}`);
   const L = [];
-  for (const id of (s.objectIDs || []).slice(0, n * 2)) {
+  for (const id of (s.objectIDs || []).slice(0, n * 2 + 1)) {
     if (L.length >= n) break;
     try { const o = await getJson('https://collectionapi.metmuseum.org/public/collection/v1/objects/' + id);
-      if (o.isPublicDomain && o.primaryImage) L.push({ id: 'met' + id, kecil: o.primaryImageSmall || o.primaryImage, besar: o.primaryImage, judul: o.title, oleh: o.artistDisplayName, asal: 'The Met (public domain)' }); } catch {}
+      if (!o.isPublicDomain || !o.primaryImage) continue;
+      if (dep == 13 && (!/sculpture|marble|stone/i.test(o.classification + ' ' + o.medium) || /statuette|fragment|vase|lamp|handle|kylix|amphora|jug|mirror|gem|coin|relief|bronze/i.test(o.title))) continue;   // patung marmer ukuran besar aja, bukan figurin kecil
+      if (dep == 1 && !/paint/i.test(o.classification + ' ' + o.objectName)) continue;
+      L.push({ id: 'met' + id, kecil: o.primaryImageSmall || o.primaryImage, besar: o.primaryImage, judul: o.title, oleh: o.artistDisplayName, jenis: MET_DEP[dep], asal: 'The Met (public domain)' }); } catch {}
   }
   return L;
 }
-async function dariCommons(q, n) {
+// Commons: lukisan (public domain) + foto patung klasik terkenal (Farnese Hercules, Boxer at Rest, dll.).
+// Lisensi boleh: PD / CC0 / CC BY / CC BY-SA (BY = wajib kredit fotografer -> otomatis masuk caption). NC/ND/lainnya dibuang.
+const lisensiOk = l => /public domain|^pd|cc0/i.test(l) ? 'pd' : /^cc by(-sa)? [\d.]+$/i.test(l.trim()) ? 'by' : null;
+async function dariCommons(q, n, jenis) {
   const u = 'https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6' +
-    `&gsrsearch=${encodeURIComponent(q + ' painting filetype:bitmap')}&gsrlimit=${n * 3}&prop=imageinfo&iiprop=url|size|extmetadata&iiurlwidth=1600&iiextmetadatafilter=LicenseShortName|Artist`;
+    `&gsrsearch=${encodeURIComponent(q + ' ' + jenis + ' filetype:bitmap')}&gsrlimit=${n * 3}&prop=imageinfo&iiprop=url|size|extmetadata&iiurlwidth=1600&iiextmetadatafilter=LicenseShortName|Artist`;
   const j = await getJson(u);
   const P = Object.values((j.query && j.query.pages) || {}).sort((a, b) => a.index - b.index);
-  return P.map(p => ({ p, ii: (p.imageinfo || [])[0] })).filter(({ ii }) => ii && ii.width >= 900 && ii.height >= 700 &&
-    /public domain|^pd|cc0/i.test(((ii.extmetadata || {}).LicenseShortName || {}).value || '') &&
-    !/photo|foto|IWM|Q\d{5,}|poster|map|plan|diagram|engraving|etching|lithograph|book cover|manuscript|stamp|coin/i.test(p.title))   // cuma lukisan, bukan foto/peta/grafis
-    .slice(0, n).map(({ p, ii }) => ({ id: 'wc' + p.pageid, kecil: ii.thumburl, besar: ii.thumburl, judul: p.title.replace(/^File:/, '').replace(/\.\w+$/, ''), oleh: String(((ii.extmetadata || {}).Artist || {}).value || '').replace(/<[^>]+>/g, '').slice(0, 60), asal: 'Wikimedia Commons (public domain)' }));
+  return P.map(p => ({ p, ii: (p.imageinfo || [])[0] })).map(o => ({ ...o, lis: o.ii ? String(((o.ii.extmetadata || {}).LicenseShortName || {}).value || '') : '' }))
+    .filter(({ p, ii, lis }) => ii && ii.width >= 900 && ii.height >= 700 && lisensiOk(lis) &&
+      !/IWM|Q\d{5,}|poster|map|plan|diagram|engraving|etching|lithograph|book cover|manuscript|stamp|coin|cast|replica|museum hall|exhibition|gallery view/i.test(p.title) &&
+      (jenis === 'statue' || !/photo|foto/i.test(p.title)))
+    .slice(0, n).map(({ p, ii, lis }) => { const oleh = String(((ii.extmetadata || {}).Artist || {}).value || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      return { id: 'wc' + p.pageid, kecil: ii.thumburl, besar: ii.thumburl, judul: p.title.replace(/^File:/, '').replace(/\.\w+$/, ''), oleh, jenis: jenis === 'statue' ? 'patung' : 'lukisan',
+        kredit: lisensiOk(lis) === 'by' ? `Foto: ${oleh || 'Wikimedia Commons'} / Wikimedia Commons, ${lis}` : '', asal: 'Wikimedia Commons (' + lis + ')' }; });
 }
 // Met & Commons nyari pakai SEMUA kata -> kalau hasilnya dikit, kata kuncinya dilonggarin (buang kata sambung, pendekin)
 function variasi(q) {
@@ -43,8 +70,8 @@ async function kandidat(q, dipakai) {
   const L = [], seen = new Set(dipakai);
   for (const v of variasi(q)) {
     if (L.length >= 6) break;
-    const [a, b] = await Promise.all([dariMet(v, 4).catch(() => []), dariCommons(v, 5).catch(() => [])]);
-    for (let i = 0; L.length < 8 && (i < a.length || i < b.length); i++) for (const x of [b[i], a[i]]) if (x && !seen.has(x.id) && L.length < 8) { seen.add(x.id); L.push(x); }
+    const S = await Promise.all([dariCommons(v, 3, 'statue'), dariMet(v, 2, 13), dariCommons(v, 3, 'painting'), dariMet(v, 2, 11), dariMet(v, 2, 1)].map(p => p.catch(() => [])));
+    for (let i = 0; L.length < 8 && S.some(a => i < a.length); i++) for (const a of S) { const x = a[i]; if (x && !seen.has(x.id) && L.length < 8) { seen.add(x.id); L.push(x); } }
   }
   return L;
 }
@@ -240,7 +267,7 @@ async function prosesSlide(tg, H) {
         let x = L[(+pk.no || 1) - 1];
         if (!x || dipakai.has(x.id)) x = L.find(c => !dipakai.has(c.id)) || x;
         if (pk.fokus) s.fokus = pk.fokus;
-        try { await unduhGambar(x.besar, path.join(dir, 'img', 's' + no2(i) + '.jpg'), H); s._img = 'img/s' + no2(i) + '.jpg'; s._lukisan = `${x.judul}${x.oleh ? ' — ' + x.oleh : ''} (${x.asal})`; dipakai.add(x.id); }
+        try { await unduhGambar(x.besar, path.join(dir, 'img', 's' + no2(i) + '.jpg'), H); s._img = 'img/s' + no2(i) + '.jpg'; s._lukisan = `${x.judul}${x.oleh ? ' — ' + x.oleh : ''} (${x.asal})`; s._kredit = x.kredit || ''; dipakai.add(x.id); }
         catch (e) { log('gagal unduh lukisan', x.besar, e.message); }
       }
       fs.writeFileSync(fj, JSON.stringify(J, null, 1));
@@ -259,7 +286,7 @@ async function prosesSlide(tg, H) {
       J = baca(fj);
       for (let i = 0; i < J.slides.length; i++) { const s = J.slides[i]; if (!s.ganti_lukisan) continue;
         const L = await kandidat(s.ganti_lukisan, []).catch(() => []);
-        if (L[0]) try { await unduhGambar(L[0].besar, path.join(dir, 'img', 's' + no2(i) + '.jpg'), H); s._img = 'img/s' + no2(i) + '.jpg'; s._lukisan = `${L[0].judul} (${L[0].asal})`; } catch {}
+        if (L[0]) try { await unduhGambar(L[0].besar, path.join(dir, 'img', 's' + no2(i) + '.jpg'), H); s._img = 'img/s' + no2(i) + '.jpg'; s._lukisan = `${L[0].judul} (${L[0].asal})`; s._kredit = L[0].kredit || ''; } catch {}
         delete s.ganti_lukisan; }
       fs.writeFileSync(fj, JSON.stringify(J, null, 1));
       await lapor(id, 'proses', 'render ulang');
@@ -271,7 +298,13 @@ async function prosesSlide(tg, H) {
   // 5) upload ke output/<tgl judul>/
   await lapor(id, 'proses', 'upload ke output');
   const judul = String(J.judul || (quotes ? 'quotes' : 'carousel')).replace(/[<>:"/\\|?*\x00-\x1f]+/g, '').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '').slice(0, 80) || 'carousel';
-  const nama = new Date().toISOString().slice(0, 10).replace(/-/g, '') + ' ' + (quotes ? 'Quotes ' : 'Carousel ') + judul;
+  let nama = new Date().toISOString().slice(0, 10).replace(/-/g, '') + ' ' + (quotes ? 'Quotes ' : 'Carousel ') + judul;
+  // judul sama kayak output lain -> jangan numpuk di folder yang sama, kasih nomor
+  try { const ada = new Set(((await (await fetch(H.NAS + '/api/files')).json()).output || []).map(v => v.judul));
+    for (let k = 2, dasar = nama; ada.has(nama); k++) nama = dasar + ' ' + k; } catch {}
+  // foto CC BY / BY-SA wajib dikredit -> masuk caption yang di-post
+  const wajib = [...new Set(J.slides.map(s => s._kredit).filter(Boolean))];
+  if (wajib.length) fs.appendFileSync(path.join(dir, 'caption.txt'), '\n\nKredit foto: ' + wajib.join(' · ') + '\n');
   const kredit = J.slides.map((s, i) => s._lukisan ? `Slide ${i + 1}: ${s._lukisan}` : '').filter(Boolean);
   if (kredit.length) fs.appendFileSync(path.join(dir, 'caption.txt'), '\n\n---\n(catatan internal, nggak usah di-post) Lukisan:\n' + kredit.join('\n') + '\n');
   const F = fs.readdirSync(path.join(dir, 'hasil')).filter(f => /\.jpg$/.test(f)).sort().map(f => [path.join(dir, 'hasil', f), f]);

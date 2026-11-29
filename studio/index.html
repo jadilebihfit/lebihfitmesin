@@ -248,6 +248,7 @@ select{color:var(--ink)}select option{background:#222}
  <section id="v-folder" class="view">
   <button class="b back" onclick="kembali()">← Kembali</button>
   <h2 id="ft" style="margin-top:14px"></h2>
+  <div class="seg" id="ofil" style="display:none;margin:-2px 0 4px"></div>
   <div class="list" id="list"></div>
   <div id="asetv"></div>
  </section>
@@ -308,6 +309,8 @@ const ago=s=>{if(!s)return'belum pernah';const m=Math.round((Date.now()-Date.par
 function tog(k){const x=$('#x-'+k),c=$('#c-'+k),on=x.style.display==='none';x.style.display=on?'block':'none';c.classList.toggle('on',on);if(on)x.focus();}
 async function paste(){try{$('[name=link]').value=(await navigator.clipboard.readText()).trim();}catch{$('[name=link]').focus();}}
 let sub=null;   // folder output yang lagi dibuka
+let OF='semua';try{OF=localStorage.getItem('of')||'semua';}catch{}   // filter output: semua / video / carousel / quotes
+function filterOut(k){OF=k;try{localStorage.setItem('of',k);}catch{}render();scrollTo(0,0);}
 function buka(j){sub=j;render();scrollTo(0,0);}
 function kembali(){if(sub){sub=null;render();scrollTo(0,0);}else show('home');}
 function show(v,f){view=v;if(f)cur=f;sub=null;const t=v==='folder'?cur:v;document.querySelectorAll('.tb').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+(v==='folder'?'folder':v)));render();scrollTo(0,0);}
@@ -451,10 +454,15 @@ function render(){
  beranda(run);
  if(view==='folder'){const s=q();const L=(files[cur]||[]).filter(v=>!s||v.name.toLowerCase().includes(s)||v.transkrip.toLowerCase().includes(s));
   const V=cur==='output'&&sub?(files.output||[]).find(x=>x.judul===sub):null;if(sub&&!V)sub=null;
-  if(V){$('#ft').innerHTML='📁 '+esc(V.judul)+' <span class="b mini merah" style="vertical-align:middle;margin-left:6px" onclick="hapusFolder()" title="Hapus folder">🗑</span>';$('#ft')._h=null;
-   $('#list').h=isiFolder(V);}
-  else{$('#ft').textContent=FOLD.find(x=>x[0]===cur)[1]+` (${L.length})`;$('#ft')._h=null;
-   $('#list').h=L.length?L.map(cur==='output'?kartuFolder:kartu).join(''):'<div class="empty">Masih kosong.</div>';}
+  if(V){$('#ft').innerHTML=(V.jenis==='carousel'?'🖼 ':V.jenis==='quotes'?'💬 ':'📁 ')+esc(V.judul)+' <span class="b mini merah" style="vertical-align:middle;margin-left:6px" onclick="hapusFolder()" title="Hapus folder">🗑</span>';$('#ft')._h=null;
+   $('#ofil').style.display='none';$('#list').h=isiFolder(V);}
+  else{let L2=L;
+   if(cur==='output'){const jn=v=>v.jenis||'video',n={semua:L.length,video:0,carousel:0,quotes:0};L.forEach(v=>n[jn(v)]++);
+    $('#ofil').h=[['semua','Semua'],['video','🎬 Video'],['carousel','🖼 Carousel'],['quotes','💬 Quotes']].map(([k,t])=>`<button type="button" class="${OF===k?'on':''}" onclick="filterOut('${k}')">${t} <small style="opacity:.7">${n[k]}</small></button>`).join('');
+    if(OF!=='semua')L2=L.filter(v=>jn(v)===OF);}
+   $('#ofil').style.display=cur==='output'?'flex':'none';
+   $('#ft').textContent=FOLD.find(x=>x[0]===cur)[1]+(cur==='output'&&OF!=='semua'?' · '+{video:'Video',carousel:'Carousel',quotes:'Quotes'}[OF]:'')+` (${L2.length})`;$('#ft')._h=null;
+   $('#list').h=L2.length?L2.map(cur==='output'?kartuFolder:kartu).join(''):'<div class="empty">Masih kosong.</div>';}
   $('#asetv').h=cur!=='raw'?'':`<h2>Aset (${(files.aset||[]).length})</h2>`+((files.aset||[]).length?(files.aset).map(a=>{const src='/media/raw/aset/'+encodeURIComponent(a.name);const pv=a.jenis==='gambar'?`<img src="${src}">`:a.jenis==='video'?`<video src="${src}" muted preload="none"></video>`:a.jenis==='audio'?'🎵':'📄';
    return `<div class="b aset"><a class="pv" href="${src}" target="_blank">${pv}</a><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="font-size:12px;display:flex;justify-content:space-between"><b>${esc(a.name)}</b><span class="x" onclick="asetAksi('${esc(a.name)}',null,1)">✕</span></div><textarea placeholder="Prompt buat aset ini" onchange="asetAksi('${esc(a.name)}',this.value)">${esc(a.prompt)}</textarea></div></div>`;}).join(''):'<div class="empty">Belum ada aset. Tambah lewat tombol + Aset di halaman depan.</div>');}
  if(view==='pantau'){
