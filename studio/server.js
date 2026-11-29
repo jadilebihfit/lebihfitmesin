@@ -355,6 +355,13 @@ http.createServer((req, res) => {
       let url = '';
       try { url = (/^url: (.+)$/m.exec(fs.readFileSync(path.join(ANA, path.parse(file).name, 'info.txt'), 'utf8')) || [])[1] || ''; } catch {}
       const dariLink = !!url || /_(TikTok|Youtube|Instagram)_/i.test(file);   // hasil download = suara orang lain -> tulis ulang + suara AI
+      const jenis = ['carousel', 'quotes'].includes(d.jenis) ? d.jenis : 'video';
+      if (jenis !== 'video') {   // carousel/quotes dari file yang udah ada: isinya dari transkrip file itu
+        const n = Math.round(+d.slide), slide = jenis === 'quotes' ? 1 : n >= 3 && n <= 15 ? n : 'auto';
+        const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan', jenis, slide,
+          video: { status: 'menunggu bahan' }, aset: [], items: [{ folder: 'raw', asal, url: url || (asal + '/' + file), upload: file, pakaiAda: true, sumber: 'link', status: 'antri' }] };
+        jobs.push(job); save(); tulisBrief(job); processJob(job); return json(job);
+      }
       const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
         video: { status: 'menunggu bahan' }, aset: [],
         items: [{ folder: 'raw', asal, url: url || (asal + '/' + file), upload: file, pakaiAda: true, ...pilihSuara(d.suara, dariLink ? 'link' : 'upload'), status: 'antri' }] };
