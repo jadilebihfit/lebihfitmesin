@@ -75,6 +75,66 @@ async function kandidat(q, dipakai) {
   }
   return L;
 }
+// ---------- kunci API (worker/kunci.json, JANGAN di-commit) — dibaca tiap job, jadi bisa diisi tanpa restart ----------
+function kunci() {
+  let k = {}; try { k = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'kunci.json'), 'utf8')); } catch {}
+  const isi = v => (typeof v === 'string' && v.trim() && !/^isi|^<|xxx/i.test(v.trim())) ? v.trim() : '';
+  return { pexels: isi(process.env.PEXELS_API_KEY || k.pexels), openai: isi(process.env.OPENAI_API_KEY || k.openai), gemini: isi(process.env.GEMINI_API_KEY || k.gemini),
+    openaiModel: k.openaiModel || 'gpt-image-1', geminiModel: k.geminiModel || 'gemini-2.5-flash-image', maxAI: +k.maxAI >= 0 ? +k.maxAI : 3 };
+}
+
+// ---------- foto gym asli: Pexels (gratis, boleh dipakai komersial tanpa atribusi) ----------
+async function dariPexels(q, n) {
+  const K = kunci(); if (!K.pexels) return [];
+  const url = `https://api.pexels.com/v1/search?query=${encodeURIComponent(q)}&orientation=portrait&per_page=${n * 2}`;
+  const f = path.join(CACHE, require('crypto').createHash('sha1').update(url).digest('hex') + '.json');
+  let j; try { if (Date.now() - fs.statSync(f).mtimeMs < 7 * 864e5) j = JSON.parse(fs.readFileSync(f, 'utf8')); } catch {}
+  if (!j) { const r = await fetch(url, { headers: { Authorization: K.pexels }, signal: AbortSignal.timeout(30e3) });
+    if (!r.ok) throw new Error('Pexels ' + r.status + (r.status === 401 ? ' (API key salah)' : '')); j = await r.json(); fs.writeFileSync(f, JSON.stringify(j)); }
+  return (j.photos || []).slice(0, n).map(p => ({ id: 'px' + p.id, kecil: p.src.medium, besar: p.src.large2x || p.src.original, judul: p.alt || q, oleh: p.photographer, jenis: 'foto', asal: 'Pexels', kredit: '' }));
+}
+async function kandidatFoto(q, dipakai) {
+  if (!kunci().pexels) return kandidat(q, dipakai);                       // belum ada key Pexels -> balik ke patung/lukisan museum
+  const seen = new Set(dipakai), L = [];
+  for (const v of variasi(q)) { if (L.length >= 6) break; for (const x of await dariPexels(v, 8).catch(e => { console.log(e.message); return []; })) if (!seen.has(x.id) && L.length < 8) { seen.add(x.id); L.push(x); } }
+  return L;
+}
+
+// ---------- gambar AI gaya lukisan klasik (orang workout di gym) ----------
+const GAYA_AI = 'Old master oil painting in the style of Caravaggio and Rembrandt: dramatic chiaroscuro, one warm light source, deep brown-black shadows, muted earthy palette (umber, ochre, olive, dark red), visible brushstrokes, aged cracked canvas texture, museum masterpiece. ' +
+  'Set in a gym (barbells, dumbbells, plates, benches, squat racks, chalk dust) but painted as a 17th-century masterpiece. Realistic, natural athletic anatomy, wearing plain dark athletic clothes, tasteful, no nudity. ' +
+  'No text, no letters, no numbers, no logos, no watermark, no frame. Vertical 4:5 composition.';
+async function simpanGambar(buf, ke, H) {
+  const tmp = ke + '.src'; fs.writeFileSync(tmp, buf);
+  const x = await H.run('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', "scale='min(1800,iw)':-2", '-q:v', '3', ke]);
+  fs.rmSync(tmp, { force: true });
+  if (x.code !== 0) throw new Error('ffmpeg gambar: ' + x.err.slice(-200));
+}
+async function bikinAI(adegan, posisi, ke, H) {
+  const K = kunci(), ruang = posisi === 'atas' ? 'Keep the upper third darker and simpler (space for text).' : posisi === 'bawah' ? 'Keep the lower third darker and simpler (space for text).' : 'Keep some darker simple space around the middle (space for text).';
+  const prompt = `${GAYA_AI} Scene: ${adegan}. ${ruang}`;
+  if (K.openai) {
+    const r = await fetch('https://api.openai.com/v1/images/generations', { method: 'POST', headers: { Authorization: 'Bearer ' + K.openai, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: K.openaiModel, prompt, size: '1024x1536', quality: 'medium', n: 1 }), signal: AbortSignal.timeout(240e3) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error('OpenAI ' + r.status + ': ' + ((j.error && j.error.message) || '').slice(0, 200));
+    const b64 = j.data && j.data[0] && j.data[0].b64_json; if (!b64) throw new Error('OpenAI nggak ngasih gambar');
+    await simpanGambar(Buffer.from(b64, 'base64'), ke, H); return 'AI (OpenAI ' + K.openaiModel + ')';
+  }
+  if (K.gemini) {
+    const panggil = async cfg => { const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${K.geminiModel}:generateContent`, { method: 'POST',
+      headers: { 'x-goog-api-key': K.gemini, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(240e3),
+      body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: cfg }) }); return { r, j: await r.json().catch(() => ({})) }; };
+    let { r, j } = await panggil({ responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '4:5' } });
+    if (!r.ok && r.status === 400) ({ r, j } = await panggil({ responseModalities: ['TEXT', 'IMAGE'] }));   // model lama belum kenal imageConfig
+    if (!r.ok) throw new Error('Gemini ' + r.status + ': ' + ((j.error && j.error.message) || '').slice(0, 200));
+    const part = (((j.candidates || [])[0] || {}).content || {}).parts || [], img = part.find(p => p.inlineData || p.inline_data);
+    if (!img) throw new Error('Gemini nggak ngasih gambar');
+    await simpanGambar(Buffer.from((img.inlineData || img.inline_data).data, 'base64'), ke, H); return 'AI (Gemini ' + K.geminiModel + ')';
+  }
+  throw new Error('belum ada API key AI');
+}
+
 async function unduhGambar(url, ke, H) {
   const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(90e3) });
   if (!r.ok) throw new Error('gambar ' + r.status);
@@ -225,13 +285,26 @@ async function prosesSlide(tg, H) {
       fs.writeFileSync(path.join(dir, 'sumber_status.txt'), gagal.length ? gagal.join('\n') : 'semua sumber kebuka');
     }
 
-    // 3) lukisan: kandidat dari Met + Commons -> Claude pilih sambil lihat
-    await lapor(id, 'proses', 'cari lukisan');
+    // 3a) gambar AI (cover + slide penting, dibatasi maxAI) — gaya lukisan klasik, isinya orang workout di gym
+    const K = kunci(), adaAI = !!(K.openai || K.gemini);
+    let jatahAI = quotes ? Math.min(1, K.maxAI) : K.maxAI;
+    if (adaAI) {
+      const urut = J.slides.map((s, i) => i).filter(i => J.slides[i].ai).sort((a, b) => (J.slides[a].tipe === 'cover' ? -1 : 0) - (J.slides[b].tipe === 'cover' ? -1 : 0));
+      for (const i of urut) {
+        if (jatahAI <= 0) break;
+        const s = J.slides[i];
+        await lapor(id, 'proses', `AI gambar slide ${i + 1}`);
+        try { s._lukisan = await bikinAI(s.ai, s.posisi, path.join(dir, 'img', 's' + no2(i) + '.jpg'), H) + ': ' + s.ai; s._img = 'img/s' + no2(i) + '.jpg'; s._sumber = 'ai'; jatahAI--; log('AI ok slide', i + 1); }
+        catch (e) { log('AI gagal slide', i + 1, e.message); }
+      }
+    }
+    // 3b) sisanya: foto gym asli (Pexels) — atau patung/lukisan museum kalau key Pexels belum ada -> Claude pilih sambil lihat
+    await lapor(id, 'proses', 'cari foto background');
     const cand = {};
     const ringkas = [];
     for (let i = 0; i < J.slides.length; i++) {
-      const s = J.slides[i]; if (!s.lukisan) continue;
-      const L = await kandidat(s.lukisan, []);
+      const s = J.slides[i]; if (!s.lukisan || s._sumber === 'ai') continue;
+      const L = await kandidatFoto(s.lukisan, []);
       if (!L.length) { log('lukisan kosong buat', s.lukisan); continue; }
       cand[i] = L;
       await lembarKandidat(b, L, path.join(dir, 'kandidat', 's' + no2(i) + '.jpg'), `Slide ${i + 1} (${s.tipe}, teks di ${s.posisi || 'tengah'}) — cari: "${s.lukisan}"`);
@@ -241,7 +314,7 @@ async function prosesSlide(tg, H) {
     if (Object.keys(cand).length) {
       await lapor(id, 'proses', 'Claude pilih lukisan');
       await claude(dir, `Lihat semua gambar di kandidat/ (baca kandidat/daftar.txt juga) dan slides.json. Tiap file kandidat/sNN.jpg berisi lukisan bernomor 1-8 buat slide NN. ` +
-        `Pilih satu per slide sesuai aturan "Milih lukisan" di PANDUAN_SLIDE.md. Yang paling penting: lukisannya HARUS nyambung sama isi teks slide itu (baca teksnya di slides.json). ` +
+        `Pilih satu per slide sesuai aturan "Milih background" di PANDUAN_SLIDE.md. Yang paling penting: gambarnya HARUS nyambung sama isi teks slide itu (baca teksnya di slides.json) — idealnya orang lagi workout / adegan yang dibahas. ` +
         `Kalau nggak ada kandidat yang nyambung, atau isinya foto/peta/gambar hitam-putih, JANGAN dipaksa: pakai "cari" dengan kata kunci baru yang pendek (2-3 kata, adegan konkret). Tulis pilih.json: {"<nomor slide>": {"no": <nomor kandidat>, "fokus": "<x% y%>"}} ` +
         `atau {"<nomor slide>": {"cari": "<kata kunci bahasa Inggris baru>"}} kalau semuanya nggak cocok. Lukisan yang sama jangan dipakai di dua slide. Hanya tulis pilih.json.`, 'pilih', ['Read', 'Write', 'Glob']);
       let P = {}; try { P = baca(path.join(dir, 'pilih.json')); } catch (e) { log('pilih.json rusak, pakai kandidat pertama'); }
@@ -251,7 +324,7 @@ async function prosesSlide(tg, H) {
       if (ulang.length) {
         await lapor(id, 'proses', 'cari lukisan lagi');
         const R = [];
-        for (const k of ulang) { const L2 = await kandidat(ambil(+k).cari, []).catch(() => []); if (!L2.length) continue; cand[k] = L2;
+        for (const k of ulang) { const L2 = await kandidatFoto(ambil(+k).cari, []).catch(() => []); if (!L2.length) continue; cand[k] = L2;
           await lembarKandidat(b, L2, path.join(dir, 'kandidat', 's' + no2(+k) + '_2.jpg'), `Slide ${+k + 1} putaran 2 — cari: "${ambil(+k).cari}"`);
           R.push(`kandidat/s${no2(+k)}_2.jpg = slide ${+k + 1}: ` + L2.map((x, n) => `${n + 1}. ${x.judul}`).join(' | ')); }
         if (R.length) {
@@ -267,7 +340,7 @@ async function prosesSlide(tg, H) {
         let x = L[(+pk.no || 1) - 1];
         if (!x || dipakai.has(x.id)) x = L.find(c => !dipakai.has(c.id)) || x;
         if (pk.fokus) s.fokus = pk.fokus;
-        try { await unduhGambar(x.besar, path.join(dir, 'img', 's' + no2(i) + '.jpg'), H); s._img = 'img/s' + no2(i) + '.jpg'; s._lukisan = `${x.judul}${x.oleh ? ' — ' + x.oleh : ''} (${x.asal})`; s._kredit = x.kredit || ''; dipakai.add(x.id); }
+        try { await unduhGambar(x.besar, path.join(dir, 'img', 's' + no2(i) + '.jpg'), H); s._img = 'img/s' + no2(i) + '.jpg'; s._lukisan = `${x.judul}${x.oleh ? ' — ' + x.oleh : ''} (${x.asal})`; s._kredit = x.kredit || ''; s._sumber = x.jenis === 'foto' ? 'foto' : 'museum'; dipakai.add(x.id); }
         catch (e) { log('gagal unduh lukisan', x.besar, e.message); }
       }
       fs.writeFileSync(fj, JSON.stringify(J, null, 1));
@@ -284,10 +357,14 @@ async function prosesSlide(tg, H) {
       `\nKalau ada yang perlu dibenerin, ubah slides.json (jangan hapus field yang diawali _ kecuali mau ganti lukisan lewat "ganti_lukisan"). Kalau semua udah bagus, jangan ubah apa-apa. Tulis ringkasan 1-3 kalimat.`, 'cek', ['Read', 'Edit', 'Write', 'Glob']);
     if (fs.readFileSync(fj, 'utf8') !== sebelum) {
       J = baca(fj);
-      for (let i = 0; i < J.slides.length; i++) { const s = J.slides[i]; if (!s.ganti_lukisan) continue;
-        const L = await kandidat(s.ganti_lukisan, []).catch(() => []);
-        if (L[0]) try { await unduhGambar(L[0].besar, path.join(dir, 'img', 's' + no2(i) + '.jpg'), H); s._img = 'img/s' + no2(i) + '.jpg'; s._lukisan = `${L[0].judul} (${L[0].asal})`; s._kredit = L[0].kredit || ''; } catch {}
-        delete s.ganti_lukisan; }
+      for (let i = 0; i < J.slides.length; i++) { const s = J.slides[i];
+        if (s.ganti_ai && adaAI && jatahAI > 0) {   // gambar AI-nya kurang pas -> bikin ulang dengan adegan baru
+          try { s._lukisan = await bikinAI(s.ganti_ai, s.posisi, path.join(dir, 'img', 's' + no2(i) + '.jpg'), H) + ': ' + s.ganti_ai; s._img = 'img/s' + no2(i) + '.jpg'; s._sumber = 'ai'; s.ai = s.ganti_ai; jatahAI--; } catch (e) { log('AI ulang gagal', e.message); }
+        } else if (s.ganti_lukisan) {
+          const L = await kandidatFoto(s.ganti_lukisan, []).catch(() => []);
+          if (L[0]) try { await unduhGambar(L[0].besar, path.join(dir, 'img', 's' + no2(i) + '.jpg'), H); s._img = 'img/s' + no2(i) + '.jpg'; s._lukisan = `${L[0].judul} (${L[0].asal})`; s._kredit = L[0].kredit || ''; s._sumber = L[0].jenis === 'foto' ? 'foto' : 'museum'; } catch {}
+        }
+        delete s.ganti_lukisan; delete s.ganti_ai; }
       fs.writeFileSync(fj, JSON.stringify(J, null, 1));
       await lapor(id, 'proses', 'render ulang');
       masalah = await renderSemua(b, dir, J);
@@ -319,4 +396,4 @@ async function prosesSlide(tg, H) {
   log('== selesai', id, '->', nama);
 }
 
-module.exports = { prosesSlide, renderSemua, browser, shotJurnal, kandidat };
+module.exports = { prosesSlide, renderSemua, browser, shotJurnal, kandidat, kandidatFoto, dariPexels, bikinAI, kunci };

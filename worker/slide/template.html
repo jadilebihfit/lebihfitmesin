@@ -11,6 +11,9 @@ html,body{background:#000;width:1080px;height:1350px;overflow:hidden}
 .bg{position:absolute;inset:0;overflow:hidden}
 .bg img{width:100%;height:100%;object-fit:cover;filter:saturate(.78) sepia(.14) contrast(1.06) brightness(.8)}
 .cov .bg img{filter:saturate(.85) sepia(.12) contrast(1.06) brightness(.95)}
+/* foto gym asli (Pexels): dibikin vintage biar nyatu sama gaya lukisan */
+.bg img.fa,.foto img.fa{filter:sepia(.42) saturate(.62) contrast(1.14) brightness(.72)}
+.cov .bg img.fa{filter:sepia(.4) saturate(.66) contrast(1.12) brightness(.8)}
 .ov{position:absolute;inset:0}
 .grain{position:absolute;inset:-50%;width:200%;height:200%;pointer-events:none;opacity:.2;mix-blend-mode:overlay;
  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.2'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)'/%3E%3C/svg%3E")}
@@ -93,7 +96,7 @@ function pos(el,p,h){const H=1350;el.style.top=p==='atas'?'190px':p==='bawah'?'a
 function render(i){
  const D=window.DATA,S=D.slides[i],L=D.label||{},s=document.getElementById('s'),last=i===D.slides.length-1;
  s.className='s'+(S.warna==='olive'?' olive':'')+(S.tipe==='cover'?' cov':'');
- const latar=S.latar||'full',img=S._img?`<img src="${esc(S._img)}" style="object-position:${esc(S.fokus||'50% 40%')}">`:'';
+ const latar=S.latar||'full',img=S._img?`<img src="${esc(S._img)}" class="${S._sumber==='foto'?'fa':''}" style="object-position:${esc(S.fokus||'50% 40%')}">`:'';
  let h='';
  if(img&&latar!=='polos'){const z=latar==='zoom'?`transform:scale(${+S.zoom||1.7});transform-origin:${esc(S.fokus||'50% 40%')}`:'';
   h+=`<div class="bg"><div style="position:absolute;inset:0;${z}">${img}</div></div>`;}
