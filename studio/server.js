@@ -75,9 +75,10 @@ async function download(job, item) {
     '--write-thumbnail', '--convert-thumbnails', 'jpg', '--print', 'after_move:filepath', '--no-simulate',
     ...(/instagram\.com/.test(item.url) && cookieFile() ? ['--cookies', cookieFile()] : []),
     item.url]);
-  let got = fs.readdirSync(dir).filter(f => !before.has(f) && VIDEO.test(f));
+  // MEDIA, bukan cuma VIDEO: post foto/slideshow TikTok cuma ngasih audio (.mp3) -> tetap dipakai sebagai narasi
+  let got = fs.readdirSync(dir).filter(f => !before.has(f) && MEDIA(f)).sort((a, b) => VIDEO.test(b) - VIDEO.test(a));
   if (!got.length && r.code === 0) {                 // sudah pernah didownload -> pakai file yang ada
-    const p = r.tail.split(/\r?\n/).map(l => l.trim()).filter(l => VIDEO.test(l) && fs.existsSync(l)).pop()
+    const p = r.tail.split(/\r?\n/).map(l => l.trim()).filter(l => MEDIA(l) && fs.existsSync(l)).pop()
       || (/\[download\] (.+?) has already been downloaded/.exec(r.tail) || [])[1];
     if (p && fs.existsSync(p) && path.dirname(path.resolve(p)) === path.resolve(dir)) got = [path.basename(p)];
   }
