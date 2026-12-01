@@ -18,4 +18,4 @@ ENV HOST=0.0.0.0 PORT=4321 PY=python3 \
 WORKDIR /data/_kit/studio
 EXPOSE 4321
 # update yt-dlp tiap container start (situs sering ganti format), lalu jalankan web
-CMD ["sh", "-c", "pip3 install -q -U "yt-dlp[default,curl-cffi]" gallery-dl || true; node server.js"]
+CMD ["sh", "-c", "pip3 install -q -U 'yt-dlp[default,curl-cffi]' gallery-dl || true; exec node server.js"]
