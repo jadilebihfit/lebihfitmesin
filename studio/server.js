@@ -14,6 +14,12 @@ const TIPE = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
 
 let jobs = []; try { jobs = JSON.parse(fs.readFileSync(JOBS, 'utf8')); } catch {}
 const save = () => fs.writeFileSync(JOBS, JSON.stringify(jobs, null, 1));
+// server restart di tengah download/analisis -> proses itu hilang; tandai gagal biar bisa diulang/dihapus (dulu nyangkut "jalan" selamanya)
+for (const j of jobs) if (j.status === 'jalan') {
+  for (const i of j.items || []) if (!['siap', 'gagal'].includes(i.status)) { i.status = 'gagal'; i.error = 'terputus (server restart)'; }
+  j.status = 'sebagian gagal'; if (j.video && j.video.status === 'menunggu bahan') j.video = { status: 'gagal', pesan: 'terputus (server restart)' };
+}
+save();
 fs.mkdirSync(ANA, { recursive: true }); fs.mkdirSync(ASET, { recursive: true }); fs.mkdirSync(BRIEF, { recursive: true });
 
 function run(cmd, args, onLine) {
