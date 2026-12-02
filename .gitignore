@@ -14,6 +14,7 @@ frames*/
 # data runtime studio (per mesin)
 studio/analisis/
 studio/jobs.json
+studio/voices.json
 studio/pantau.json
 studio/pantau_arsip.txt
 studio/server.log
@@ -27,6 +28,8 @@ hasil/
 # tailscale: binary + kunci login NAS (RAHASIA)
 .tailscale/
 worker/kerja.txt
+worker/voicebox.txt
+worker/voxcpm.txt
 
 studio/akses.txt
 

@@ -44,9 +44,86 @@ const lapor = (id, status, tahap, x = {}) => api('/api/kerja', { method: 'POST',
 const durasi = async f => +(await run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f])).out.trim() || 0;
 const enc = s => encodeURIComponent(s);
 
+// ---------- jeda VO ----------
+// ATURAN USER: VO jangan banyak jeda, rapet tapi jangan kerapetan. Patokan output lama: jeda rata2 ~0.2s, maks ~0.4-0.5s.
+// Jeda > MAKS dipotong bagian tengahnya jadi SISA (napas awal + akhir tetap ada, jadi nggak kedengeran dipotong kasar).
+async function rapatkanJeda(f, MAKS = 0.26, SISA = 0.19) {
+  const d = await run('ffmpeg', ['-hide_banner', '-i', f, '-af', 'silencedetect=n=-38dB:d=' + MAKS, '-f', 'null', '-']);
+  const S = [...d.err.matchAll(/silence_start: ([\d.]+)[\s\S]*?silence_end: ([\d.]+)/g)].map(m => [+m[1], +m[2]]);
+  const buang = S.filter(([a, b]) => a > 0.05 && b - a > MAKS).map(([a, b]) => { const h = SISA / 2; return [a + h, b - h]; });
+  // hening di awal/akhir file juga dibuang (sisa 0.05s)
+  const tot = await durasi(f);
+  const awal = S.find(([a]) => a <= 0.05); if (awal && awal[1] > 0.1) buang.unshift([0, awal[1] - 0.05]);
+  const akhir = S.find(([, b]) => b >= tot - 0.05); if (akhir && tot - akhir[0] > 0.2) buang.push([akhir[0] + 0.15, tot + 1]);
+  if (!buang.length) return 0;
+  const ex = buang.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`).join('+');
+  const tmp = f.replace(/(\.\w+)$/, '_rapat$1');
+  const r = await run('ffmpeg', ['-v', 'error', '-y', '-i', f, '-af', `aselect='not(${ex})',asetpts=N/SR/TB`, ...(f.endsWith('.mp3') ? ['-b:a', '192k'] : []), tmp]);
+  if (r.code !== 0) { log('rapatkan jeda gagal:', r.err.slice(-200)); return 0; }
+  fs.renameSync(tmp, f);
+  return buang.reduce((t, [a, b]) => t + Math.min(b, tot) - a, 0);
+}
+
+// ---------- Cartesia (TTS cloud, bahasa Indonesia native) ----------
+// User 2026-12-02: Voicebox/VoxCPM dihapus, VO pakai Cartesia sonic-3.6. Default voice: Andi (Dynamic Presenter).
+// Kunci API di worker/kunci.json -> "cartesia" (gitignored, JANGAN di-commit). ~1 kredit per karakter.
+const CT = 'https://api.cartesia.ai', CT_VER = '2026-08-14', CT_MODEL = process.env.CARTESIA_MODEL || 'sonic-3.6';
+const CT_ANDI = 'a053f6bc-7df4-40de-96d4-de026bc47ce8';
+const kunciCartesia = () => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'kunci.json'), 'utf8')).cartesia || ''; } catch { return ''; } };
+const ctHead = () => ({ Authorization: 'Bearer ' + kunciCartesia(), 'Cartesia-Version': CT_VER });
+let voiceTerakhir = '', voiceKirim = 0;
+// EMOSI: Cartesia punya generation_config.emotion, tapi menurut docs cuma andal buat bahasa Inggris.
+// Jadi ekspresi didorong 3 lapis: emotion + speed/volume Cartesia + naskah yang ditulis sesuai emosi.
+const EMOSI = {
+  excited: { ct: { emotion: 'excited', speed: 1.1, volume: 1.1 }, edge: ['--rate=+18%', '--pitch=+10Hz', '--volume=+10%'], naskah: 'EXCITED: semangat, nge-gas, kalimat pendek-pendek, banyak tanda seru, seruan kayak "Gila!", "Gas!", "Serius, bro!" di tempat yang pas.' },
+  datar: { ct: { emotion: 'calm', speed: 1.0, volume: 1.0 }, edge: ['--rate=+4%', '--pitch=-4Hz'], naskah: 'DATAR: tenang, informatif, kayak lagi jelasin santai. Pakai titik, hampir tanpa tanda seru, tanpa seruan heboh.' },
+  marah: { ct: { emotion: 'angry', speed: 1.05, volume: 1.15 }, edge: ['--rate=+10%', '--pitch=-6Hz', '--volume=+15%'], naskah: 'MARAH: tegas, nyolot, kayak lagi negur keras ("Stop!", "Berhenti cari alasan!"), kalimat pendek dan menekan, tanda seru di kalimat yang menekan. Tetap tanpa kata kasar/makian.' },
+};
+// daftar voice buat dropdown Studio: Andi duluan, lalu voice Indonesia Cartesia lain + clone milik sendiri, edge-tts cadangan
+let ctCache = { t: 0, list: [] };
+async function voiceCartesia() {
+  if (!kunciCartesia()) return [];
+  if (Date.now() - ctCache.t < 60 * 60e3 && ctCache.list.length) return ctCache.list;
+  const ambil = q => fetch(CT + '/voices?limit=100&' + q, { headers: ctHead() }).then(r => r.ok ? r.json() : { data: [] }).then(d => d.data || []).catch(() => []);
+  const [publik, milik] = await Promise.all([ambil('language=id'), ambil('is_owner=true')]);
+  const seen = new Set(), list = [];
+  for (const v of [...milik, ...publik]) {
+    if (seen.has(v.id)) continue; seen.add(v.id);
+    list.push({ id: 'ct:' + v.id, nama: v.name + (v.is_owner ? ' (clone sendiri)' : ''), ket: 'Cartesia · ' + ({ masculine: 'cowok', feminine: 'cewek' }[v.gender] || '') + (v.tagline ? ' · ' + v.tagline : '') });
+  }
+  list.sort((a, b) => (b.id === 'ct:' + CT_ANDI) - (a.id === 'ct:' + CT_ANDI));
+  ctCache = { t: Date.now(), list };
+  return list;
+}
+async function laporVoice() {
+  const list = [...await voiceCartesia(), { id: 'edge:' + SUARA, nama: 'Ardi (edge-tts, cadangan)', ket: 'gratis, kualitas di bawah Cartesia' }];
+  const k = JSON.stringify(list);
+  if (k === voiceTerakhir && Date.now() - voiceKirim < 5 * 60e3) return;
+  await api('/api/suara', { method: 'POST', body: JSON.stringify({ list, bawaan: 'ct:' + CT_ANDI }) }).then(() => { voiceTerakhir = k; voiceKirim = Date.now(); }).catch(e => log('lapor voice gagal', e.message));
+}
+// naskah -> audio Cartesia (WAV 44.1k) -> mp3 narasi
+async function suaraCartesia(voice, teks, ke, emosi = 'excited') {
+  if (!kunciCartesia()) throw new Error('Kunci Cartesia belum diisi (worker/kunci.json -> "cartesia")');
+  const E = EMOSI[emosi] || EMOSI.excited, wav = ke.replace(/\.mp3$/, '_ct.wav');
+  let r;
+  for (let coba = 0; coba < 3; coba++) {
+    r = await fetch(CT + '/tts/bytes', { method: 'POST', headers: { ...ctHead(), 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(180e3),
+      body: JSON.stringify({ model_id: CT_MODEL, transcript: teks, voice: { id: voice }, language: 'id',
+        output_format: { container: 'wav', encoding: 'pcm_s16le', sample_rate: 44100 }, generation_config: E.ct }) }).catch(e => ({ ok: false, status: 0, text: async () => String(e) }));
+    if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 429)) break;
+    await new Promise(x => setTimeout(x, 5000 * (coba + 1)));
+  }
+  if (!r.ok) throw new Error(`Cartesia gagal (${r.status}): ` + (await r.text()).slice(0, 300));
+  fs.writeFileSync(wav, Buffer.from(await r.arrayBuffer()));
+  const c = await run('ffmpeg', ['-v', 'error', '-y', '-i', wav, '-ac', '1', '-ar', '44100', '-b:a', '192k', ke]);
+  if (c.code !== 0) throw new Error('konversi suara Cartesia gagal: ' + c.err.slice(-200));
+  log('cartesia:', voice, emosi, teks.length, 'karakter');
+}
+
 async function loop() {
   let baru = true;   // panggilan pertama: minta NAS antri-ulang tugas kita yang putus waktu pekerja mati
   for (;;) {
+    await laporVoice().catch(() => {});
     try {
       const { tugas } = await api('/api/kerja?nama=' + enc(os.hostname()) + (baru ? '&baru=1' : ''));
       baru = false;
@@ -135,6 +212,25 @@ async function cekHalaman(dir, dur) {
 
 // ---------- backsound + SFX ----------
 // Claude milih dari katalog pustaka -> audio.json; divalidasi di sini (file harus ada, waktu masuk durasi, SFX dibatasi)
+// ---------- earshot (SFX dari kode + "kuping" buat QC) ----------
+let _bank = null;
+async function bankEarshot() {
+  if (_bank) return _bank;
+  const r = await run(PY, ['-m', 'earshot', 'sfx', 'list'], { timeout: 60e3 });
+  _bank = r.code !== 0 ? [] : r.out.split('\n').map(l => /^(\S+\/\S+)\s+([\d.]+)\s+([\d.]+)\s+(.*)$/.exec(l.trim())).filter(Boolean)
+    .filter(m => !/^(fit|pluck|typing|pro_typing|key)/.test(m[1])).map(m => ({ id: m[1], dur: m[2], peak: m[3], kinds: m[4].split('|')[0].trim() }));
+  return _bank;
+}
+// skor suara video jadi vs 7 film launching pro (loudness, kepadatan SFX, sinkron ke cut, dll) -> disimpan bareng resep
+async function cekEarshot(mp4, dir) {
+  const r = await run(PY, ['-m', 'earshot', 'critique', mp4, '--out', path.join(dir, 'earshot.json')], { timeout: 6 * 60e3 });
+  if (r.code !== 0) { log('earshot critique gagal:', r.err.slice(-200)); return null; }
+  fs.writeFileSync(path.join(dir, 'earshot.txt'), r.out);
+  const masalah = r.out.split('\n').filter(l => /^\s+\d+\. \[(critical|major)\]/.test(l)).map(l => l.trim().slice(0, 160));
+  log('earshot QC:', masalah.length ? masalah.join(' || ') : 'aman');
+  return masalah;
+}
+
 async function pilihAudio(dir, opsi, dur) {
   const kat = JSON.parse(fs.readFileSync(path.join(AUD, 'katalog.json'), 'utf8'));
   const cocok = x => opsi.tema === 'auto' || (x.cocok || [x.grup]).includes(opsi.tema);
@@ -149,47 +245,70 @@ async function pilihAudio(dir, opsi, dur) {
     L.push('## SFX (file | grup | kategori | deskripsi | pakai untuk)');
     for (const x of kat.sfx.filter(cocok)) L.push([x.file, x.grup, x.kategori, pendek(x.deskripsi || x.judul, 90), pendek((x.pakai_untuk || []).slice(0, 2).join('; '), 70)].join(' | '));
   }
+  const bank = opsi.sfx ? await bankEarshot() : [];
+  if (bank.length) {
+    L.push('', '## SFX buatan earshot (dibikin pakai kode, ukurannya bisa diatur) — id | durasi asli | puncak | jenis',
+      'Pakai file "earshot:<id>", boleh tambah "dur" (detik). Untuk earshot, "t" = detik PUNCAK suaranya (whoosh/riser puncaknya pas di pergantian scene).');
+    for (const b of bank) L.push(['earshot:' + b.id, b.dur + 's', b.peak + 's', b.kinds].join(' | '));
+  }
   fs.writeFileSync(path.join(dir, 'pustaka_audio.md'), L.join('\n'));
   const mau = [opsi.musik && 'satu backsound', opsi.sfx && 'SFX di momen penting'].filter(Boolean).join(' dan ');
   await claude(dir, `Pilih ${mau} buat video ini. Baca kata.txt (timestamp per kata), vids.js (scene), meta.json, lalu pustaka_audio.md. ` +
     (opsi.tema === 'auto' ? 'Tentukan sendiri cocoknya tema gym (latihan, otot, semangat) atau general (tips, edukasi santai, emosional) dari isi naskah. ' : `Tema: ${opsi.tema}. `) +
     `Tulis file audio.json: {"musik": {"file": "<path dari pustaka>", "mulai": <detik mulai di dalam lagu, 0 kalau dari awal>} atau null, ` +
-    `"sfx": [{"file": "<path>", "t": <detik di video>, "alasan": "<singkat>"}]}. Aturan SFX: 4-12 buah, taruh di pergantian scene / angka / poin penting / kata kunci (pakai waktu dari kata.txt), ` +
+    `"sfx": [{"file": "<path atau earshot:<id>>", "t": <detik di video>, "dur": <opsional, khusus earshot>, "alasan": "<singkat>"}]}. Aturan SFX: 4-10 buah (jangan kebanyakan, hasil cek earshot: video kita kepadatan hit-nya di atas video pro), ` +
+    `whoosh/riser buat transisi lebih rapi pakai earshot dengan dur pas, ` +
+    ` taruh di pergantian scene / angka / poin penting / kata kunci (pakai waktu dari kata.txt), ` +
     `jarak minimal 1 detik, jangan semua whoosh (variasikan), jangan di detik terakhir. Backsound harus cocok mood naskah dan nggak norak. ` +
     `VO tetap yang utama: jangan pilih SFX yang ramai/panjang buat momen pas VO ngomong. Hanya tulis audio.json, jangan ubah file lain.`, 'audio');
   const j = JSON.parse(fs.readFileSync(path.join(dir, 'audio.json'), 'utf8'));
   const aman = f => { const p = path.resolve(AUD, String(f || '')); return p.startsWith(path.resolve(AUD) + path.sep) && fs.existsSync(p) ? p : null; };
+  // SFX earshot: dirender sekarang, waktu mulai digeser biar PUNCAK-nya jatuh di t
+  const adaBank = new Set(bank.map(b => b.id));
+  if (Array.isArray(j.sfx)) for (const [i, x] of j.sfx.entries()) {
+    const id = /^earshot:(.+)$/.exec(String(x.file || ''))?.[1];
+    if (!id) continue; x.file = null;
+    if (!adaBank.has(id)) continue;
+    const ke = path.join(dir, 'es_' + i + '.wav'), dur = +x.dur > 0.05 && +x.dur <= 8 ? ['--dur', String(+x.dur)] : [];
+    const r = await run(PY, ['-m', 'earshot', 'sfx', 'render', id, '-o', ke, ...dur, '--json'], { timeout: 120e3 });
+    try { const m = JSON.parse(r.out).meta; x.esFile = ke; x.t = Math.max(0, +x.t - (m.peak_s || 0)); } catch { log('earshot gagal', id, r.err.slice(-150)); }
+  }
   const out = { musik: null, sfx: [] };
   if (opsi.musik && j.musik && aman(j.musik.file)) out.musik = { file: aman(j.musik.file), mulai: Math.max(0, +j.musik.mulai || 0) };
   if (opsi.sfx) {
     let akhir = -9;
-    for (const x of (Array.isArray(j.sfx) ? j.sfx : []).map(x => ({ file: aman(x.file), t: +x.t })).filter(x => x.file && x.t >= 0 && x.t < dur - 0.5).sort((a, b) => a.t - b.t)) {
-      if (x.t - akhir < 0.8 || out.sfx.length >= 14) continue;
+    for (const x of (Array.isArray(j.sfx) ? j.sfx : []).map(x => ({ file: x.esFile || aman(x.file), t: +x.t })).filter(x => x.file && x.t >= 0 && x.t < dur - 0.5).sort((a, b) => a.t - b.t)) {
+      if (x.t - akhir < 0.8 || out.sfx.length >= 11) continue;
       out.sfx.push(x); akhir = x.t;
     }
   }
   return out;
 }
-// Mix: VO SELALU paling keras. Backsound dinormalisasi jauh di bawah VO (-30 LUFS) + otomatis turun lagi pas VO ngomong (sidechain).
-// Puncak SFX dikunci ke -15 dBFS (alimiter), jadi nggak pernah ngalahin VO.
-function susunMix(frames, vo, bg, sfx, dur) {
+// Mix: VO SELALU paling keras (aturan user), tapi backsound & SFX harus KEDENGERAN (user 2026-12-02: "masih terlalu kecil").
+// Dulu: musik -30 LUFS + ducking ratio 6 (pas VO ngomong musiknya hilang), SFX puncak -15 dBFS x0.6 -> kekecilan.
+// Sekarang: VO dikunci -16 LUFS, musik -23 LUFS lalu turun ~5 dB pas VO ngomong, SFX puncak ~-9 dBFS (tetap 2-3 dB di bawah puncak VO). Lalu master -14 LUFS.
+const MIX = { vo: -16, musik: -23, duckRatio: 2.5, duckThr: 0.05, sfxVol: 1.0, sfxLimit: 0.36 };
+function susunMix(frames, vo, bg, sfx, dur, M = MIX) {
   const fa = ['-v', 'error', '-y', '-framerate', '60', '-i', frames, '-i', vo];
-  const F = ['[1:a]aformat=sample_rates=48000:channel_layouts=stereo' + (bg ? ',asplit=2[vo][key]' : '[vo]')], mix = ['[vo]'];
+  const F = [`[1:a]aformat=sample_rates=48000:channel_layouts=stereo,loudnorm=I=${M.vo}:TP=-2:LRA=9,aresample=48000` + (bg ? ',asplit=2[vo][key]' : '[vo]')], mix = ['[vo]'];
   if (bg) {
     fa.push('-stream_loop', '-1', ...(bg.mulai ? ['-ss', String(bg.mulai)] : []), '-i', bg.file);
     const fo = Math.max(0, dur - 1.8).toFixed(2);
-    F.push(`[2:a]aformat=sample_rates=48000:channel_layouts=stereo,loudnorm=I=-30:TP=-9:LRA=8,afade=t=in:d=1,afade=t=out:st=${fo}:d=1.8[m0]`,
-      '[m0][key]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[m]');
+    F.push(`[2:a]aformat=sample_rates=48000:channel_layouts=stereo,loudnorm=I=${M.musik}:TP=-6:LRA=8,aresample=48000,afade=t=in:d=0.6,afade=t=out:st=${fo}:d=1.8[m0]`,
+      `[m0][key]sidechaincompress=threshold=${M.duckThr}:ratio=${M.duckRatio}:attack=30:release=350[m]`);
     mix.push('[m]');
   }
   sfx.forEach((x, i) => {
     const k = (bg ? 3 : 2) + i, ms = Math.round(x.t * 1000);
     fa.push('-i', x.file);
-    F.push(`[${k}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=0.6,alimiter=limit=0.18:level=0,adelay=${ms}:all=1[s${i}]`);
+    F.push(`[${k}:a]aformat=sample_rates=48000:channel_layouts=stereo,volume=${M.sfxVol},alimiter=limit=${M.sfxLimit}:level=0,adelay=${ms}:all=1[s${i}]`);
     mix.push(`[s${i}]`);
   });
-  if (mix.length === 1) return { fa, fb: ['-map', '0:v', '-map', '1:a'] };
-  F.push(`${mix.join('')}amix=inputs=${mix.length}:duration=first:normalize=0,alimiter=limit=0.97:level=0[a]`);
+  // MASTER: earshot nemu output lama cuma -20.8 LUFS (kalah keras di feed). Dinaikin ke -14 LUFS, true peak -1.5 dB.
+  // Balance mix nggak berubah -> VO tetap paling keras.
+  const MASTER = 'loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000';
+  if (mix.length === 1) { const f0 = F[0].replace(/\[vo\]$/, '') + ',' + MASTER + '[a]'; return { fa, fb: ['-filter_complex', f0, '-map', '0:v', '-map', '[a]'] }; }
+  F.push(`${mix.join('')}amix=inputs=${mix.length}:duration=first:normalize=0,alimiter=limit=0.97:level=0,${MASTER}[a]`);
   return { fa, fb: ['-filter_complex', F.join(';'), '-map', '0:v', '-map', '[a]'] };
 }
 
@@ -230,14 +349,32 @@ async function proses(tg) {
     const r = await run('ffmpeg', ['-v', 'error', '-y', '-i', src, '-vn', '-ac', '1', '-ar', '44100', '-b:a', '192k', narasi]);
     if (r.code !== 0) throw new Error('gagal ambil audio: ' + r.err.slice(-200));
   } else {
-    await lapor(id, 'proses', 'Claude nulis naskah');
-    await claude(dir, `Baca PANDUAN.md (bagian naskah.txt) dan bahan.md. Narasi sumber adalah video orang lain dari ${nar.url}. ` +
-      `Tulis file naskah.txt: naskah narasi @lebihfit yang ORISINAL berdasarkan topik/isi sumber itu (jangan menyalin kalimatnya), ikuti catatan user kalau ada. ` +
-      `Kalau sumbernya bukan topik fitness/kesehatan, cari sudut pandang fitness yang nyambung. Hanya tulis naskah.txt, jangan buat file lain.`, 'naskah');
+    const vo = { naskah: 'perbaiki', voice: 'ct:' + CT_ANDI, emosi: 'excited', ...(tg.vo || {}) }, E = EMOSI[vo.emosi] || EMOSI.excited;
+    if (vo.naskah === 'persis') {
+      // samain persis: kalimat sumber dipakai apa adanya, Claude cuma benerin salah dengar Whisper (Jim -> gym, ototlo -> otot lo)
+      await lapor(id, 'proses', 'rapikan naskah (persis)');
+      await claude(dir, `Baca bahan.md bagian "Narasi sumber" (transkrip Whisper, ada timestamp). Tulis file naskah.txt berisi kalimat narasi itu PERSIS SAMA urutan dan kata-katanya, ` +
+        `tanpa timestamp dan tanpa baris "bahasa:". Yang BOLEH diubah cuma salah dengar/salah ketik transkrip yang jelas (misal "Jim" -> "gym", "ototlo" -> "otot lo", "Plisthenik" -> "calisthenic") dan tanda baca. ` +
+        `JANGAN menambah, mengurangi, menyusun ulang, atau mengganti gaya kalimat. Angka tulis pakai huruf kalau dibaca (misal "1-5" -> "satu sampai lima"). ` +
+        `Emosi suara yang dipilih user = ${E.naskah} Sesuaikan TANDA BACA saja dengan emosi itu (titik / tanda seru / koma), kata-katanya tetap. Jangan pakai "..." (bikin jeda panjang). Hanya tulis naskah.txt.`, 'naskah');
+    } else {
+      await lapor(id, 'proses', 'Claude nulis naskah');
+      await claude(dir, `Baca PANDUAN.md (bagian naskah.txt) dan bahan.md. Narasi sumber adalah video orang lain dari ${nar.url}. ` +
+        `Tulis file naskah.txt: naskah narasi @lebihfit yang ORISINAL berdasarkan topik/isi sumber itu (jangan menyalin kalimatnya), ikuti catatan user kalau ada. ` +
+        `Emosi suara yang dipilih user = ${E.naskah} Tulis naskahnya BENERAN dengan emosi itu (pilihan kata, ritme, tanda baca), karena suara AI bacanya ngikutin teks. ` +
+        `Jangan pakai "..." (bikin jeda panjang). Kalau sumbernya bukan topik fitness/kesehatan, cari sudut pandang fitness yang nyambung. Hanya tulis naskah.txt, jangan buat file lain.`, 'naskah');
+    }
     if (!fs.existsSync(path.join(dir, 'naskah.txt'))) throw new Error('Claude nggak nulis naskah.txt');
-    await lapor(id, 'proses', 'bikin suara AI');
-    const r = await run(PY, ['-m', 'edge_tts', '--voice', SUARA, '--rate=+8%', '-f', path.join(dir, 'naskah.txt'), '--write-media', narasi]);
-    if (r.code !== 0) throw new Error('edge-tts gagal: ' + r.err.slice(-200));
+    if (vo.voice.startsWith('vb:')) vo.voice = 'ct:' + CT_ANDI;   // job lama (Voicebox sudah dihapus) -> Andi
+    if (vo.voice.startsWith('ct:')) {
+      await lapor(id, 'proses', 'bikin suara (Cartesia: ' + (vo.nama || 'Andi').split(' · ')[0] + ', ' + vo.emosi + ')');
+      await suaraCartesia(vo.voice.slice(3), fs.readFileSync(path.join(dir, 'naskah.txt'), 'utf8').trim(), narasi, vo.emosi);
+    } else {
+      await lapor(id, 'proses', 'bikin suara AI');
+      const r = await run(PY, ['-m', 'edge_tts', '--voice', vo.voice.slice(5) || SUARA, ...E.edge, '-f', path.join(dir, 'naskah.txt'), '--write-media', narasi]);
+      if (r.code !== 0) throw new Error('edge-tts gagal: ' + r.err.slice(-200));
+    }
+    log('jeda dirapetin:', (await rapatkanJeda(narasi)).toFixed(2), 'detik dibuang');
   }
   const dur = await durasi(narasi);
   if (!dur) throw new Error('narasi kosong');
@@ -303,6 +440,9 @@ async function proses(tg) {
   const er = await run('ffmpeg', [...fa, ...fb, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', mp4]);
   if (er.code !== 0) throw new Error('encode gagal: ' + er.err.slice(-300));
 
+  await lapor(id, 'proses', 'cek suara (earshot)');
+  await cekEarshot(mp4, dir).catch(e => log('earshot error', e.message));
+
   // upload ke output NAS + simpan resep scene
   await lapor(id, 'proses', 'upload ke output');
   for (const [f, n] of [[mp4, nama + '.mp4'], [path.join(dir, 'thumb.jpg'), nama + '.jpg']]) {
@@ -310,7 +450,7 @@ async function proses(tg) {
     if (!r.ok) throw new Error('upload gagal ' + n);
   }
   const resep = path.join(KIT, 'hasil', nama); fs.mkdirSync(resep, { recursive: true });
-  for (const f of ['vids.js', 'keys.json', 'thumb.js', 'meta.json', 'naskah.txt', 'words.js', 'bahan.md']) if (fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(dir, f), path.join(resep, f));
+  for (const f of ['vids.js', 'keys.json', 'thumb.js', 'meta.json', 'naskah.txt', 'words.js', 'bahan.md', 'audio.json', 'earshot.txt', 'earshot.json']) if (fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(dir, f), path.join(resep, f));
   fs.rmSync(frames, { recursive: true, force: true });
   await lapor(id, 'siap', 'selesai', { hasil: nama, pesan: meta.judul || '' });
   log('== selesai', id, '->', nama);

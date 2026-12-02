@@ -194,6 +194,12 @@ function listFiles() {
 // pilihan suara: asli = pakai audio sumber apa adanya (sumber 'upload'); ulang = Claude tulis naskah baru + edge-tts (sumber 'link')
 function pilihSuara(s, bawaan) { const sumber = s === 'asli' ? 'upload' : s === 'ulang' ? 'link' : bawaan; return { sumber, suara: sumber === 'upload' ? 'asli' : 'ulang' }; }
 // backsound + SFX dari pustaka audio/ (cuma buat VO baru): { musik, sfx, tema: auto|gym|general }
+// VO baru: naskah 'perbaiki' (Claude tulis ulang pakai PANDUAN) / 'persis' (kalimat sumber apa adanya, cuma benerin salah dengar Whisper)
+// voice: 'ct:<id voice Cartesia>' (default Andi) atau 'edge:<nama>' (edge-tts, cadangan). 'vb:' = Voicebox lama (sudah dihapus, worker ganti ke Andi)
+function pilihVO(v, suara) { if (suara !== 'ulang') return null; v = v || {}; const voice = String(v.voice || ''); return { naskah: v.naskah === 'persis' ? 'persis' : 'perbaiki', emosi: ['excited', 'datar', 'marah'].includes(v.emosi) ? v.emosi : 'excited', voice: /^(ct|vb|edge):[\w.-]{1,100}$/.test(voice) ? voice : 'ct:a053f6bc-7df4-40de-96d4-de026bc47ce8', nama: String(v.nama || '').slice(0, 100) }; }
+// daftar voice yang dilaporkan pekerja PC (Voicebox jalannya di PC) -> buat dropdown Studio
+const VOICES = path.join(__dirname, 'voices.json');
+let voices = (() => { try { return JSON.parse(fs.readFileSync(VOICES, 'utf8')); } catch { return { list: [], waktu: 0 }; } })();
 function pilihAudio(a, suara) { if (!a || suara !== 'ulang' || !(a.musik || a.sfx)) return null; return { musik: !!a.musik, sfx: !!a.sfx, tema: ['gym', 'general'].includes(a.tema) ? a.tema : 'auto' }; }
 function tulisBrief(job) {
   const L = ['# Brief ' + job.id, 'dibuat: ' + job.dibuat, 'status: ' + job.status, 'jenis: ' + (job.jenis || 'video') + (job.jenis === 'carousel' ? ' (' + (job.slide || 'auto') + ' slide)' : ''), '', '## Catatan', job.catatan || '-', ''];
@@ -202,6 +208,7 @@ function tulisBrief(job) {
   if (nar) {
     L.push('sumber: ' + (nar.upload ? 'upload ' + (AUDIO.test(nar.upload) ? 'audio' : 'video') : 'link ' + nar.url));
     L.push('suara: ' + (nar.suara === 'asli' ? 'audio asli dari sumber' : nar.suara === 'ulang' ? 'VO baru (naskah ditulis ulang + suara AI)' : '-'));
+    if (job.vo) L.push('vo: naskah ' + job.vo.naskah + ', emosi ' + (job.vo.emosi || 'excited') + ', voice ' + (job.vo.nama || job.vo.voice));
     if (job.audio) L.push('audio: ' + [job.audio.musik && 'backsound', job.audio.sfx && 'sfx'].filter(Boolean).join(' + ') + ' (tema ' + job.audio.tema + ')');
     L.push('file: raw/' + (nar.file || '(' + nar.status + ')'));
     if (nar.file) L.push('analisis: _kit/studio/analisis/' + path.parse(nar.file).name + '/ (transkrip.txt, frames.jpg, info.txt)');
@@ -226,7 +233,7 @@ function bahan(job) {
   const nar = job.items.find(i => i.folder === 'raw');
   const refDir = path.join(ROOT, 'referensi'), outDir = path.join(ROOT, 'output');
   return {
-    id: job.id, catatan: job.catatan, dibuat: job.dibuat, audio: job.audio || null, jenis: job.jenis || 'video', slide: job.slide || 'auto',
+    id: job.id, catatan: job.catatan, dibuat: job.dibuat, audio: job.audio || null, vo: job.vo || null, jenis: job.jenis || 'video', slide: job.slide || 'auto',
     narasi: nar && nar.file ? { ...bacaAnalisis(nar.file), sumber: nar.sumber || (nar.upload ? 'upload' : 'link'), url: nar.url, audio: AUDIO.test(nar.file), folder: nar.asal || 'raw' } : null,
     referensiJob: job.items.filter(i => i.folder === 'referensi' && i.file).map(i => bacaAnalisis(i.file)),
     referensiSemua: fs.readdirSync(refDir).filter(MEDIA).slice(-12).map(bacaAnalisis),
@@ -343,6 +350,14 @@ http.createServer((req, res) => {
       pekerja.terakhir = Date.now(); save(); json({ ok: 1 });
     }); return;
   }
+  if (u.pathname === '/api/suara' && req.method === 'GET') return json({ ...voices, online: Date.now() - voices.waktu < 10 * 60e3 });
+  if (u.pathname === '/api/suara' && req.method === 'POST') {         // pekerja PC lapor daftar voice (Voicebox + edge)
+    let b = ''; req.on('data', d => b += d); req.on('end', () => {
+      let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
+      const list = (Array.isArray(d.list) ? d.list : []).slice(0, 200).map(v => ({ id: String(v.id || '').slice(0, 110), nama: String(v.nama || '').slice(0, 100), ket: String(v.ket || '').slice(0, 200) })).filter(v => /^(ct|edge):/.test(v.id));
+      voices = { list, waktu: Date.now(), bawaan: /^ct:[\w-]+$/.test(d.bawaan || '') ? d.bawaan : '' }; try { fs.writeFileSync(VOICES, JSON.stringify(voices)); } catch {} json({ ok: 1 });
+    }); return;
+  }
   if (u.pathname === '/api/pekerja') return json({ ...pekerja, online: Date.now() - pekerja.terakhir < 90e3 });
   if (u.pathname === '/api/ulang' && req.method === 'POST') {          // ulang bikin video satu job
     let b = ''; req.on('data', d => b += d); req.on('end', () => {
@@ -372,7 +387,7 @@ http.createServer((req, res) => {
       const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
         video: { status: 'menunggu bahan' }, aset: [],
         items: [{ folder: 'raw', asal, url: url || (asal + '/' + file), upload: file, pakaiAda: true, ...pilihSuara(d.suara, dariLink ? 'link' : 'upload'), status: 'antri' }] };
-      job.audio = pilihAudio(d.audio, job.items[0].suara);
+      job.audio = pilihAudio(d.audio, job.items[0].suara); job.vo = pilihVO(d.vo, job.items[0].suara);
       jobs.push(job); save(); tulisBrief(job); processJob(job); json(job);
     }); return;
   }
@@ -436,7 +451,7 @@ http.createServer((req, res) => {
       }
       const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
         video: { status: 'menunggu bahan' }, aset, items: [up ? { folder: 'raw', url: 'upload: ' + up, upload: up, ...pilihSuara(d.suara, 'upload'), status: 'antri' } : { folder: 'raw', url: raw, ...pilihSuara(d.suara, 'link'), status: 'antri' }, ...refs.map(r => ({ folder: 'referensi', url: r, status: 'antri' }))] };
-      job.audio = pilihAudio(d.audio, job.items[0].suara);
+      job.audio = pilihAudio(d.audio, job.items[0].suara); job.vo = pilihVO(d.vo, job.items[0].suara);
       jobs.push(job); save(); tulisBrief(job); processJob(job); json(job);
     }); return;
   }
