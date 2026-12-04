@@ -153,6 +153,15 @@ h2{font-size:19px;font-weight:800;margin:24px 0 12px}
 .empty{color:var(--mut);padding:10px 0}
 code{background:#222;padding:1px 5px;border-radius:5px}
 select{color:var(--ink)}select option{background:#222}
+/* antrian ads */
+.prog{height:12px;border-radius:99px;background:#222;overflow:hidden;margin:10px 0 6px;display:flex}
+.prog i{display:block;height:100%}
+.adrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}
+.adrow:first-of-type{border-top:0}
+.adrow .fn{font:800 12px JB,monospace;width:36px}
+.adrow .tx{flex:1;min-width:0;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s-tahan{background:#444;color:#ddd}.s-proses{background:var(--amb);color:#111}
+.anghd{font:800 13px Inter,sans-serif;margin:16px 2px 6px;color:var(--ink)}.anghd small{color:var(--mut);font-weight:500}
 /* tab bar bawah */
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:rgba(14,14,14,.96);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:8px 8px calc(10px + env(safe-area-inset-bottom))}
 .tabbar .in{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
@@ -277,6 +286,7 @@ select{color:var(--ink)}select option{background:#222}
  <section id="v-antrian" class="view">
   <button class="b back" onclick="show('home')">← Kembali</button>
   <h2 style="margin-top:14px">Antrian</h2>
+  <div class="seg" id="aqseg"><button type="button" data-q="organik" onclick="pilihAQ('organik')">🌱 Organik</button><button type="button" data-q="ads" onclick="pilihAQ('ads')">📣 Ads</button></div>
   <div id="jobs"></div>
  </section>
 </div>
@@ -315,6 +325,40 @@ function tog(k){const x=$('#x-'+k),c=$('#c-'+k),on=x.style.display==='none';x.st
 async function paste(){try{$('[name=link]').value=(await navigator.clipboard.readText()).trim();}catch{$('[name=link]').focus();}}
 let sub=null;   // folder output yang lagi dibuka
 let OF='semua';try{OF=localStorage.getItem('of')||'semua';}catch{}   // filter output: semua / video / carousel / quotes
+let AQ='organik';try{AQ=localStorage.getItem('aq')||'organik';}catch{}   // antrian: organik / ads
+function pilihAQ(k){AQ=k;try{localStorage.setItem('aq',k);}catch{}render();}
+let OFN='semua';function filterFun(k){OFN=k;render();}
+const FN=['TOF','MOF','BOF'],isAd=j=>j.jenis==='iklan';
+const adSt=j=>j.video?j.video.status:'antri';
+async function adAksi(aksi,x={}){if(aksi==='hapusSemua'&&!confirm('Hapus semua antrian ads? (video yang sudah jadi di Output tetap ada)'))return;
+ const r=await fetch('/api/iklan',{method:'POST',body:JSON.stringify({aksi,...x})});const j=await r.json();if(!r.ok)return alert(j.error||'gagal');
+ if(aksi==='impor')alert(`Script kebaca: ${j.total}\nBaru: ${j.baru} · Diganti: ${j.ganti} · Tetap: ${j.lewat}`);load();}
+function adImpor(){const url=$('#adurl').value.trim();if(!url)return alert('Isi link Google Doc script iklan dulu.');try{localStorage.setItem('adurl',url);}catch{}
+ adAksi('impor',{url,tahan:$('#adtahan').checked?['MOF']:[]});}
+function panelAds(){const A=jobs.filter(isAd).sort((a,b)=>(a.iklan.urut??0)-(b.iklan.urut??0));let url='';try{url=localStorage.getItem('adurl')||'';}catch{}
+ const form='<div class="b job"><b>Impor script iklan</b><div class="url" style="margin:4px 0 8px">Link Google Doc (sharing "Anyone with the link"). Format: A1 judul / TOF · ... / tabel Detik–Naskah. Impor ulang = cuma script yang berubah yang dibikin ulang.</div>'+
+  '<label class="inp" style="margin-bottom:8px"><b>🔗</b><input id="adurl" placeholder="https://docs.google.com/document/d/..." value="'+esc(url)+'"></label>'+
+  '<label class="upck" style="margin:0 0 8px"><input type="checkbox" id="adtahan" '+(A.length?'':'checked')+'> Tahan MOF dulu (nunggu rekaman tools asli)</label><span class="b mini kuning" onclick="adImpor()">⬇ Impor / sinkron</span></div>';
+ if(!A.length)return form+'<div class="empty">Belum ada antrian ads.</div>';
+ const n={siap:0,proses:0,antri:0,tahan:0,gagal:0};A.forEach(j=>{const s=adSt(j);n[s in n?s:'antri']++;});
+ const pct=k=>(100*n[k]/A.length).toFixed(2)+'%';
+ const run=A.find(j=>adSt(j)==='proses'),sisa=n.antri+n.proses,menit=sisa*7;
+ let o='<div class="b job"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:20px">'+n.siap+' / '+A.length+' video</b><span class="url">'+(sisa?'± '+(menit>=60?Math.floor(menit/60)+' jam '+(menit%60)+' mnt':menit+' mnt')+' lagi':'')+'</span></div>'+
+  '<div class="prog"><i style="width:'+pct('siap')+';background:var(--lime)"></i><i style="width:'+pct('proses')+';background:var(--amb)"></i><i style="width:'+pct('gagal')+';background:var(--pk)"></i></div>'+
+  '<div class="url">✅ '+n.siap+' jadi · ⚙️ '+n.proses+' proses · ⏳ '+n.antri+' antri'+(n.tahan?' · ⏸ '+n.tahan+' ditahan':'')+(n.gagal?' · ❌ '+n.gagal+' gagal':'')+(n.antri&&!PK.online?' · <b style="color:var(--pk)">pekerja PC mati</b>':'')+'</div>'+
+  '<div class="more" style="margin-top:8px">'+FN.map(f=>{const F=A.filter(j=>j.iklan.funnel===f);return '<span class="chip">'+f+' '+F.filter(j=>adSt(j)==='siap').length+'/'+F.length+'</span>';}).join('')+'</div>'+
+  (run?'<div style="margin-top:10px;padding:10px;border-radius:12px;background:#1d1d1d"><span class="pill s-proses">⚙️ '+esc(run.iklan.kode+' '+run.iklan.funnel)+'</span> <span style="font-size:13px">'+esc(run.video.tahap||'mulai')+'</span>'+(run.video.mulai?'<div class="url">jalan '+Math.round((Date.now()-run.video.mulai)/60000)+' menit · '+esc(run.iklan.judul)+'</div>':'')+'</div>':'')+
+  '<div class="more" style="margin-top:10px">'+(n.tahan?FN.filter(f=>A.some(j=>j.iklan.funnel===f&&adSt(j)==='tahan')).map(f=>'<span class="chip" onclick="adAksi(\'jalankan\',{funnel:\''+f+'\'})">▶ Jalankan '+f+'</span>').join(''):'')+
+  (n.gagal?'<span class="chip" onclick="adAksi(\'ulangGagal\')">↻ Ulang yang gagal</span>':'')+'<span class="chip" onclick="adAksi(\'hapusSemua\')">🗑 Hapus batch</span></div></div>';
+ const lbl={siap:'jadi',proses:'proses',antri:'antri',tahan:'ditahan',gagal:'gagal'};
+ const grup={};A.forEach(j=>(grup[j.iklan.kode]=grup[j.iklan.kode]||[]).push(j));
+ for(const [k,L] of Object.entries(grup)){o+='<div class="anghd">'+esc(k)+' <small>'+esc(L[0].iklan.judul)+'</small></div><div class="b job" style="padding:6px 14px">';
+  for(const j of L.sort((a,b)=>FN.indexOf(a.iklan.funnel)-FN.indexOf(b.iklan.funnel))){const s=adSt(j),v=j.video||{};
+   const link=v.hasil?'<a href="#" data-j="'+esc(v.hasil)+'" onclick="event.preventDefault();show(\'folder\',\'output\');buka(this.dataset.j)">▶ lihat</a>':'';
+   o+='<div class="adrow"><span class="fn">'+j.iklan.funnel+'</span><span class="pill s-'+(s==='siap'?'siap':s==='gagal'?'gagal':s==='proses'?'proses':s==='tahan'?'tahan':'antri')+'" style="margin:0">'+lbl[s]+'</span><span class="tx" title="'+esc(v.pesan||'')+'">'+(s==='proses'?esc(v.tahap||''):s==='gagal'?'<span class="err">'+esc(v.pesan||'')+'</span>':esc(v.pesan||''))+'</span>'+link+
+    (/siap|gagal|tahan/.test(s)?' <span class="b mini" onclick="ulang(\''+j.id+'\')" title="Bikin (ulang)">↻</span>':'')+'</div>';}
+  o+='</div>';}
+ return o+form;}
 function filterOut(k){OF=k;try{localStorage.setItem('of',k);}catch{}render();scrollTo(0,0);}
 function buka(j){sub=j;render();scrollTo(0,0);}
 function kembali(){if(sub){sub=null;render();scrollTo(0,0);}else show('home');}
@@ -393,7 +437,7 @@ async function asetAksi(file,prompt,hapus){if(hapus&&!confirm('Hapus aset '+file
 async function load(){
  try{[jobs,files,P]=await Promise.all([fetch('/api/jobs').then(r=>r.json()),fetch('/api/files').then(r=>r.json()),fetch('/api/pantau').then(r=>r.json())]);PK=await fetch('/api/pekerja').then(r=>r.json()).catch(()=>({online:false}));render();}
  catch{$('#msg').className='msg err';$('#msg').textContent='Server mati. Buka lewat shortcut LEBIHFIT Studio.';}}
-const busy=()=>jobs.some(j=>j.items.some(i=>/antri|download|analisis/.test(i.status))||(j.video&&/antri|proses|menunggu/.test(j.video.status)));
+const busy=()=>jobs.some(j=>isAd(j)&&/antri|proses/.test(adSt(j)))||jobs.some(j=>j.items.some(i=>/antri|download|analisis/.test(i.status))||(j.video&&/antri|proses|menunggu/.test(j.video.status)));
 async function ulang(id){await fetch('/api/ulang',{method:'POST',body:JSON.stringify({id})});load();}
 // ---- tampilan kartu file & job ----
 const rapiNama=n=>{const m=/^(\d{8})_?(.*)\.[^.]+$/.exec(n);let s=(m?m[2]:n.replace(/\.[^.]+$/,'')).replace(/^\d{6}_/,'').replace(/^lebihfit_/,'').replace(/_/g,' ').trim();return s||n;};
@@ -410,7 +454,7 @@ function kartu(v){const src='/media/'+cur+'/'+encodeURIComponent(v.name),th=v.th
 function kartuFolder(v){if(!v.judul)return kartu(v);const th=v.thumb?'/media/output/'+encodeURIComponent(v.thumb):'';
  return '<div class="b fold'+(v.uploaded?' up':'')+'" role="button" data-j="'+esc(v.judul)+'" onclick="buka(this.dataset.j)"><span class="tab"></span>'+(th?'<img class="cov" src="'+th+'" loading="lazy">':'<div class="cov"></div>')+
  (v.uploaded?'<span class="upbadge">✓ UPLOADED</span>':'')+
- '<div class="n"><div class="t">'+(v.jenis==='carousel'?'🖼 ':v.jenis==='quotes'?'💬 ':'📁 ')+esc(v.judul)+'</div><div class="m">'+tgl(v.mtime)+' · '+(v.slides?v.slides.length+' slide':'2 file')+'</div>'+upCek(v)+'</div></div>';}
+ '<div class="n"><div class="t">'+(v.jenis==='carousel'?'🖼 ':v.jenis==='quotes'?'💬 ':v.jenis==='iklan'?'📣 '+(v.iklan.funnel||'')+' · ':'📁 ')+esc(v.jenis==='iklan'?v.iklan.kode+' '+(v.iklan.hook||v.iklan.judul):v.judul)+'</div><div class="m">'+tgl(v.mtime)+' · '+(v.slides?v.slides.length+' slide':'2 file')+'</div>'+upCek(v)+'</div></div>';}
 // carousel / quotes: geser per slide, unduh satu-satu / semua, copy caption
 function isiSlide(v){const u=f=>'/media/output/'+encodeURIComponent(f),S=v.slides;
  return '<div><div class="car" id="car" onscroll="dotCar()">'+S.map((f,i)=>'<div class="sl"><img src="'+u(f)+'" loading="lazy"><span class="no">'+(i+1)+'/'+S.length+'</span><a class="b mini dl" href="'+u(f)+'" download>⬇</a></div>').join('')+'</div>'+
@@ -480,12 +524,17 @@ function render(){
   if(V){$('#ft').innerHTML=(V.jenis==='carousel'?'🖼 ':V.jenis==='quotes'?'💬 ':'📁 ')+esc(V.judul)+' <span class="b mini merah" style="vertical-align:middle;margin-left:6px" onclick="hapusFolder()" title="Hapus folder">🗑</span>';$('#ft')._h=null;
    $('#ofil').style.display='none';$('#list').h=isiFolder(V);}
   else{let L2=L;
-   if(cur==='output'){const jn=v=>v.jenis||'video',n={semua:L.length,video:0,carousel:0,quotes:0};L.forEach(v=>n[jn(v)]++);
-    $('#ofil').h=[['semua','Semua'],['video','🎬 Video'],['carousel','🖼 Carousel'],['quotes','💬 Quotes']].map(([k,t])=>`<button type="button" class="${OF===k?'on':''}" onclick="filterOut('${k}')">${t} <small style="opacity:.7">${n[k]}</small></button>`).join('');
-    if(OF!=='semua')L2=L.filter(v=>jn(v)===OF);}
+   if(cur==='output'){const jn=v=>v.jenis||'video',n={semua:L.length,video:0,carousel:0,quotes:0,iklan:0};L.forEach(v=>n[jn(v)]++);
+    $('#ofil').h=[['semua','Semua'],['video','🎬 Video'],['iklan','📣 Iklan'],['carousel','🖼 Carousel'],['quotes','💬 Quotes']].map(([k,t])=>`<button type="button" class="${OF===k?'on':''}" onclick="filterOut('${k}')">${t} <small style="opacity:.7">${n[k]}</small></button>`).join('');
+    if(OF!=='semua')L2=L.filter(v=>jn(v)===OF);
+    if(OF==='iklan'){if(OFN!=='semua')L2=L2.filter(v=>v.iklan&&v.iklan.funnel===OFN);L2=L2.slice().sort((a,b)=>((a.iklan||{}).urut??0)-((b.iklan||{}).urut??0));}}
    $('#ofil').style.display=cur==='output'?'flex':'none';
    $('#ft').textContent=FOLD.find(x=>x[0]===cur)[1]+(cur==='output'&&OF!=='semua'?' · '+{video:'Video',carousel:'Carousel',quotes:'Quotes'}[OF]:'')+` (${L2.length})`;$('#ft')._h=null;
-   $('#list').h=L2.length?L2.map(cur==='output'?kartuFolder:kartu).join(''):'<div class="empty">Masih kosong.</div>';}
+   if(cur==='output'&&OF==='iklan'){const all=(files.output||[]).filter(v=>v.jenis==='iklan');
+    let o='<div class="seg" style="grid-column:1/-1;margin:0">'+['semua',...FN].map(k=>`<button type="button" class="${OFN===k?'on':''}" onclick="filterFun('${k}')">${k==='semua'?'Semua':k} <small style="opacity:.7">${k==='semua'?all.length:all.filter(v=>v.iklan.funnel===k).length}</small></button>`).join('')+'</div>';
+    let last='';for(const v of L2){const a=v.iklan||{};if(a.kode!==last){last=a.kode;o+='<div class="anghd" style="grid-column:1/-1">'+esc(a.kode||'')+' <small>'+esc(a.judul||'')+'</small></div>';}o+=kartuFolder(v);}
+    $('#list').h=L2.length?o:o+'<div class="empty">Belum ada video iklan'+(OFN!=='semua'?' '+OFN:'')+'.</div>';}
+   else $('#list').h=L2.length?L2.map(cur==='output'?kartuFolder:kartu).join(''):'<div class="empty">Masih kosong.</div>';}
   $('#asetv').h=cur!=='raw'?'':`<h2>Aset (${(files.aset||[]).length})</h2>`+((files.aset||[]).length?(files.aset).map(a=>{const src='/media/raw/aset/'+encodeURIComponent(a.name);const pv=a.jenis==='gambar'?`<img src="${src}">`:a.jenis==='video'?`<video src="${src}" muted preload="none"></video>`:a.jenis==='audio'?'🎵':'📄';
    return `<div class="b aset"><a class="pv" href="${src}" target="_blank">${pv}</a><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="font-size:12px;display:flex;justify-content:space-between"><b>${esc(a.name)}</b><span class="x" onclick="asetAksi('${esc(a.name)}',null,1)">✕</span></div><textarea placeholder="Prompt buat aset ini" onchange="asetAksi('${esc(a.name)}',this.value)">${esc(a.prompt)}</textarea></div></div>`;}).join(''):'<div class="empty">Belum ada aset. Tambah lewat tombol + Aset di halaman depan.</div>');}
  if(view==='pantau'){
@@ -493,7 +542,8 @@ function render(){
    :'<span class="pill s-gagal">cookies belum ada</span> Export pakai ekstensi <b>Get cookies.txt LOCALLY</b> di instagram.com, simpan ke <code>00_LEBIHFIT\\_kit\\.cookies\\</code>';
   $('#pl').h=P.akun.length?P.akun.map(a=>`<div class="b job" style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>@${esc(a.nama)}</b> ${a.status?`<span class="pill s-${a.status==='ok'?'siap':a.status==='cek'?'download':'gagal'}">${a.status==='cek'?'lagi cek':a.status}</span>`:''}<div class="url">dicek ${ago(a.terakhir)}${a.total!=null?` · ${a.total} reels`:''}${a.pesan?` · ${esc(a.pesan)}`:''}</div></div><span class="b chip" onclick="if(confirm('Berhenti pantau @${esc(a.nama)}?'))pantau('hapus','${esc(a.nama)}')">✕</span></div>`).join(''):'<div class="empty">Belum ada akun.</div>';
   $('#pi').h=[1,3,6,12,24].map(h=>`<option value="${h}" ${h==P.intervalJam?'selected':''}>${h} jam</option>`).join('');}
- if(view==='antrian'){$('#jobs').h=jobs.length?jobs.map(kartuJob).join(''):'<div class="empty">Belum ada.</div>';}
+ if(view==='antrian'){document.querySelectorAll('#aqseg button').forEach(b=>{const na=b.dataset.q==='ads'?jobs.filter(isAd).filter(j=>/antri|proses/.test(adSt(j))).length:jobs.filter(j=>!isAd(j)&&j.video&&/antri|proses/.test(j.video.status)).length;b.classList.toggle('on',b.dataset.q===AQ);b.innerHTML=(b.dataset.q==='ads'?'📣 Ads':'🌱 Organik')+(na?' <small>('+na+')</small>':'');});
+  if(AQ==='ads')$('#jobs').h=panelAds();else{const O=jobs.filter(j=>!isAd(j));$('#jobs').h=O.length?O.map(kartuJob).join(''):'<div class="empty">Belum ada.</div>';}}
 }
 // install app: matiin banner otomatis Chrome tiap buka; gantinya pill kecil "Install app" (bisa ditutup, nggak muncul 30 hari)
 (()=>{let ev=null;const K='tutupInstall',lama=()=>{try{return Date.now()-(+localStorage.getItem(K)||0)<30*864e5;}catch{return false;}};

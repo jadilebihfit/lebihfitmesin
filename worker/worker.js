@@ -102,14 +102,14 @@ async function laporVoice() {
   await api('/api/suara', { method: 'POST', body: JSON.stringify({ list, bawaan: 'ct:' + CT_ANDI }) }).then(() => { voiceTerakhir = k; voiceKirim = Date.now(); }).catch(e => log('lapor voice gagal', e.message));
 }
 // naskah -> audio Cartesia (WAV 44.1k) -> mp3 narasi
-async function suaraCartesia(voice, teks, ke, emosi = 'excited') {
+async function suaraCartesia(voice, teks, ke, emosi = 'excited', cfg = null) {
   if (!kunciCartesia()) throw new Error('Kunci Cartesia belum diisi (worker/kunci.json -> "cartesia")');
   const E = EMOSI[emosi] || EMOSI.excited, wav = ke.replace(/\.mp3$/, '_ct.wav');
   let r;
   for (let coba = 0; coba < 3; coba++) {
     r = await fetch(CT + '/tts/bytes', { method: 'POST', headers: { ...ctHead(), 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(180e3),
       body: JSON.stringify({ model_id: CT_MODEL, transcript: teks, voice: { id: voice }, language: 'id',
-        output_format: { container: 'wav', encoding: 'pcm_s16le', sample_rate: 44100 }, generation_config: E.ct }) }).catch(e => ({ ok: false, status: 0, text: async () => String(e) }));
+        output_format: { container: 'wav', encoding: 'pcm_s16le', sample_rate: 44100 }, generation_config: cfg || E.ct }) }).catch(e => ({ ok: false, status: 0, text: async () => String(e) }));
     if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 429)) break;
     await new Promise(x => setTimeout(x, 5000 * (coba + 1)));
   }
@@ -205,7 +205,9 @@ async function cekHalaman(dir, dur) {
     await p2.goto(require('url').pathToFileURL(path.join(dir, 'thumb.html')).href); await p2.evaluate(() => window.READY);
     await p2.evaluate(() => renderThumbL('job')).catch(e => salah.add('ERROR thumbnail: ' + e.message));
     await p2.screenshot({ path: path.join(dir, 'thumb.jpg'), type: 'jpeg', quality: 92 });
-    for (const t of [1, dur * 0.35, dur * 0.7, dur - 1]) { await p.evaluate(t => renderFrame(t), t); await p.screenshot({ path: path.join(dir, `cek_${Math.round(t)}.jpg`), type: 'jpeg', quality: 60 }); }
+    // vids.js error waktu dimuat -> SC nggak ada; laporkan (biar Claude benerin), jangan bikin job langsung gagal
+    if (!await p.evaluate(() => Array.isArray(window.SC) && window.SC.length > 0).catch(() => false)) salah.add('ERROR JS: window.SC kosong / vids.js gagal dimuat (cek error JS di atas, syntax error, atau T()/fungsi yang dipanggil di luar scene)');
+    else for (const t of [1, dur * 0.35, dur * 0.7, dur - 1]) { try { await p.evaluate(t => renderFrame(t), t); await p.screenshot({ path: path.join(dir, `cek_${Math.round(t)}.jpg`), type: 'jpeg', quality: 60 }); } catch (e) { salah.add(`ERROR di detik ${t.toFixed(1)}: ${e.message.split('\n')[0]}`); } }
   } finally { await b.close(); }
   return [...salah];
 }
@@ -260,7 +262,7 @@ async function pilihAudio(dir, opsi, dur) {
     `whoosh/riser buat transisi lebih rapi pakai earshot dengan dur pas, ` +
     ` taruh di pergantian scene / angka / poin penting / kata kunci (pakai waktu dari kata.txt), ` +
     `jarak minimal 1 detik, jangan semua whoosh (variasikan), jangan di detik terakhir. Backsound harus cocok mood naskah dan nggak norak. ` +
-    `VO tetap yang utama: jangan pilih SFX yang ramai/panjang buat momen pas VO ngomong. Hanya tulis audio.json, jangan ubah file lain.`, 'audio');
+    `VO tetap yang utama: jangan pilih SFX yang ramai/panjang buat momen pas VO ngomong. ` + (opsi.instruksi ? ' ' + opsi.instruksi + ' ' : '') + `Hanya tulis audio.json, jangan ubah file lain.`, 'audio');
   const j = JSON.parse(fs.readFileSync(path.join(dir, 'audio.json'), 'utf8'));
   const aman = f => { const p = path.resolve(AUD, String(f || '')); return p.startsWith(path.resolve(AUD) + path.sep) && fs.existsSync(p) ? p : null; };
   // SFX earshot: dirender sekarang, waktu mulai digeser biar PUNCAK-nya jatuh di t
@@ -318,6 +320,9 @@ async function proses(tg) {
     if (sisaGB() < 1) throw new Error(`Disk penuh: sisa ${sisaGB().toFixed(1)} GB di ${path.parse(KERJA).root}`);
     return require('./slide/slide.js').prosesSlide(tg, { claude, lapor, log, run, NAS, KIT, CHROME, KERJA });
   }
+  // video iklan (antrian ads): jalur sendiri, lihat iklan/iklan.js
+  if (tg.jenis === 'iklan') return require('./iklan/iklan.js').prosesIklan(tg, { claude, lapor, log, run, NAS, KIT, CHROME, KERJA, PY, durasi, rapatkanJeda, suaraCartesia, CT_ANDI,
+    siapkanHalaman, cekHalaman, pilihAudio, susunMix, sejajarkan, unduh, sisaGB, MIN_GB, cekEarshot });
   const id = tg.id, dir = path.join(KERJA, id);
   log('== tugas', id, tg.narasi && tg.narasi.url);
   fs.rmSync(dir, { recursive: true, force: true });

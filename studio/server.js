@@ -10,6 +10,9 @@ const VIDEO = /\.(mp4|mov|webm|mkv|m4v)$/i, AUDIO = /\.(mp3|wav|m4a|aac|ogg|opus
 const MEDIA = f => VIDEO.test(f) || AUDIO.test(f);
 const ASET = path.join(ROOT, 'raw', 'aset');          // aset upload (gambar/video/audio/logo) + prompt-nya
 const BRIEF = path.join(__dirname, 'brief');           // ringkasan tiap kiriman buat Claude
+const IKLAN = require('./iklan.js');
+const IKLAN_DIR = path.join(ROOT, 'iklan'), IKLAN_ASET = path.join(IKLAN_DIR, 'aset');   // aset iklan: PDF ebook/kalender/daftar belanja, foto before/after, rekaman tools
+const isIklan = j => j.jenis === 'iklan';
 const TIPE = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac', '.mov': 'video/quicktime', '.webm': 'video/webm', '.txt': 'text/plain; charset=utf-8' };
 
 let jobs = []; try { jobs = JSON.parse(fs.readFileSync(JOBS, 'utf8')); } catch {}
@@ -20,7 +23,7 @@ for (const j of jobs) if (j.status === 'jalan') {
   j.status = 'sebagian gagal'; if (j.video && j.video.status === 'menunggu bahan') j.video = { status: 'gagal', pesan: 'terputus (server restart)' };
 }
 save();
-fs.mkdirSync(ANA, { recursive: true }); fs.mkdirSync(ASET, { recursive: true }); fs.mkdirSync(BRIEF, { recursive: true });
+fs.mkdirSync(ANA, { recursive: true }); fs.mkdirSync(ASET, { recursive: true }); fs.mkdirSync(BRIEF, { recursive: true }); fs.mkdirSync(IKLAN_ASET, { recursive: true });
 
 function run(cmd, args, onLine) {
   return new Promise(res => {
@@ -60,7 +63,8 @@ function daftarOutput() {
         continue;
       }
       const base = path.parse(v).name, th = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => isi.includes(t)) || isi.find(x => IMG.test(x));
-      L.push({ name: f + '/' + v, judul: f, uploaded: !!tanda[f], thumb: th ? f + '/' + th : null, size: fs.statSync(path.join(p, v)).size, mtime: fs.statSync(path.join(p, v)).mtimeMs });
+      let iklan = null; if (isi.includes('iklan.json')) try { iklan = JSON.parse(fs.readFileSync(path.join(p, 'iklan.json'), 'utf8')); } catch {}
+      L.push({ name: f + '/' + v, judul: f, uploaded: !!tanda[f], ...(iklan ? { jenis: 'iklan', iklan } : {}), thumb: th ? f + '/' + th : null, size: fs.statSync(path.join(p, v)).size, mtime: fs.statSync(path.join(p, v)).mtimeMs });
     } else if (VIDEO.test(f)) {
       const base = path.parse(f).name, th = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => fs.existsSync(path.join(dir, t)));
       L.push({ name: f, thumb: th || null, size: st.size, mtime: st.mtimeMs });
@@ -229,7 +233,15 @@ function bacaAnalisis(file) {
   try { r.info = fs.readFileSync(path.join(an, 'info.txt'), 'utf8'); } catch {}
   return r;
 }
+function asetIklan() {
+  const L = [];
+  const jalan = (d, pre) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { if (f.isDirectory()) jalan(path.join(d, f.name), pre + f.name + '/'); else { const st = fs.statSync(path.join(d, f.name)); L.push({ file: pre + f.name, size: st.size, mtime: st.mtimeMs }); } } };
+  try { jalan(IKLAN_ASET, ''); } catch {}
+  return L;
+}
 function bahan(job) {
+  if (isIklan(job)) return { id: job.id, jenis: 'iklan', iklan: job.iklan, vo: job.vo || null, aset: asetIklan(),
+    outputSebelumnya: daftarOutput().filter(v => v.jenis === 'iklan').reverse().slice(-6).map(v => ({ file: v.judul, thumb: v.thumb })) };
   const nar = job.items.find(i => i.folder === 'raw');
   const refDir = path.join(ROOT, 'referensi'), outDir = path.join(ROOT, 'output');
   return {
@@ -303,7 +315,7 @@ http.createServer((req, res) => {
   if (u.pathname === '/sw.js') return sendFile(req, res, path.join(__dirname, 'app', 'sw.js'), 'text/javascript; charset=utf-8');
   { const m = /^\/app\/([\w.-]+)$/.exec(u.pathname);                  // logo + manifest aplikasi HP
     if (m) return sendFile(req, res, path.join(__dirname, 'app', m[1]), { png: 'image/png', svg: 'image/svg+xml', webmanifest: 'application/manifest+json' }[m[1].split('.').pop()] || 'application/octet-stream'); }
-  if (u.pathname === '/api/jobs') return json(jobs.slice(-30).reverse());
+  if (u.pathname === '/api/jobs') return json([...jobs.filter(j => !isIklan(j)).slice(-30), ...jobs.filter(isIklan)].reverse());
   if (u.pathname === '/api/open' && req.method === 'POST') { if (process.platform === 'win32') spawn('explorer.exe', [ROOT], { detached: true }); return json({ ok: process.platform === 'win32' ? 1 : 0 }); }
   if (u.pathname === '/api/izin') { const o = {}; for (const d of [ROOT, ...Object.values(DIRS).map(x => path.join(ROOT, x))]) { try { const st = fs.statSync(d); o[d] = { uid: st.uid, gid: st.gid, mode: (st.mode & 0o777).toString(8), isi: fs.readdirSync(d).slice(0, 5).map(f => { const t = fs.statSync(path.join(d, f)); return [f, t.uid, t.gid, (t.mode & 0o777).toString(8)]; }) }; } catch (e) { o[d] = String(e); } } return json(o); }
   if (u.pathname === '/api/restart' && req.method === 'POST') { json({ ok: 1 }); return setTimeout(() => process.exit(0), 300); }   // Docker restart: unless-stopped -> jalan lagi pakai kode terbaru
@@ -337,7 +349,9 @@ http.createServer((req, res) => {
     pekerja = { terakhir: Date.now(), nama: u.searchParams.get('nama') || 'PC' };
     const baru = u.searchParams.get('baru') === '1';                  // pekerja baru nyala: tugas lamanya pasti putus
     for (const j of jobs) if (j.video && j.video.status === 'proses' && ((baru && j.video.pekerja === pekerja.nama) || Date.now() - (j.video.mulai || 0) > 3 * 3600e3)) j.video = { status: 'antri', pesan: 'diulang (pekerja sempat mati)' };
-    const j = jobs.find(j => j.video && j.video.status === 'antri' && j.items.some(i => i.folder === 'raw' && i.status === 'siap' && i.file));
+    // organik duluan (biar konten harian nggak nunggu batch iklan), baru antrian ads urut kode
+    const j = jobs.find(j => !isIklan(j) && j.video && j.video.status === 'antri' && j.items.some(i => i.folder === 'raw' && i.status === 'siap' && i.file))
+      || jobs.find(j => isIklan(j) && j.video && j.video.status === 'antri');
     if (!j) return json({ tugas: null });
     j.video = { status: 'proses', tahap: 'mulai', mulai: Date.now(), pekerja: pekerja.nama }; save();
     return json({ tugas: bahan(j) });
@@ -358,11 +372,16 @@ http.createServer((req, res) => {
       voices = { list, waktu: Date.now(), bawaan: /^ct:[\w-]+$/.test(d.bawaan || '') ? d.bawaan : '' }; try { fs.writeFileSync(VOICES, JSON.stringify(voices)); } catch {} json({ ok: 1 });
     }); return;
   }
-  if (u.pathname === '/api/pekerja') return json({ ...pekerja, online: Date.now() - pekerja.terakhir < 90e3 });
+  if (u.pathname === '/api/pekerja') {   // lagi ngerjain job (Claude/render bisa 5+ menit tanpa lapor) = tetap dianggap nyala, maks 20 menit sejak lapor terakhir
+    const sibuk = jobs.filter(j => j.video && j.video.status === 'proses');
+    const terakhir = Math.max(pekerja.terakhir, ...sibuk.map(j => j.video.mulai || 0));   // server habis restart: pakai waktu mulai job yang lagi jalan
+    return json({ ...pekerja, nama: pekerja.nama || sibuk[0]?.video.pekerja || '', terakhir, online: Date.now() - terakhir < (sibuk.length ? 20 * 60e3 : 90e3) });
+  }
   if (u.pathname === '/api/ulang' && req.method === 'POST') {          // ulang bikin video satu job
     let b = ''; req.on('data', d => b += d); req.on('end', () => {
       let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
       const j = jobs.find(j => j.id === d.id); if (!j || !j.video) return json({ error: 'job nggak ada' }, 404);
+      if (isIklan(j)) { j.video = { status: 'antri', pesan: 'diulang manual' }; save(); return json({ ok: 1 }); }
       const nar = j.items.find(i => i.folder === 'raw');
       if (nar && nar.status === 'siap' && nar.file) { j.video = { status: 'antri', pesan: 'diulang manual' }; save(); return json({ ok: 1 }); }
       for (const i of j.items) if (i.status !== 'siap') { i.status = 'antri'; delete i.error; }
@@ -389,6 +408,47 @@ http.createServer((req, res) => {
         items: [{ folder: 'raw', asal, url: url || (asal + '/' + file), upload: file, pakaiAda: true, ...pilihSuara(d.suara, dariLink ? 'link' : 'upload'), status: 'antri' }] };
       job.audio = pilihAudio(d.audio, job.items[0].suara); job.vo = pilihVO(d.vo, job.items[0].suara);
       jobs.push(job); save(); tulisBrief(job); processJob(job); json(job);
+    }); return;
+  }
+  if (u.pathname === '/api/iklan' && req.method === 'GET') return json({ aset: asetIklan() });
+  if (u.pathname === '/api/iklan' && req.method === 'POST') {          // antrian ADS: impor script dari Google Doc / jalankan yang ditahan / hapus batch
+    let b = ''; req.on('data', d => b += d); req.on('end', async () => {
+      let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
+      const ads = jobs.filter(isIklan);
+      if (d.aksi === 'impor') {
+        let txt = String(d.teks || '');
+        if (!txt) {
+          const url = IKLAN.exportUrl(d.url); if (!url) return json({ error: 'Link Google Doc nggak valid' }, 400);
+          try { const r = await fetch(url, { redirect: 'follow' }); if (!r.ok) return json({ error: r.status === 401 || r.status === 403 ? 'Doc masih private. Ubah sharing ke "Anyone with the link".' : 'Gagal ambil doc (' + r.status + ')' }, 400); txt = await r.text(); }
+          catch (e) { return json({ error: 'Gagal ambil doc: ' + e.message }, 500); }
+        }
+        const S = IKLAN.parseDoc(txt); if (!S.length) return json({ error: 'Nggak nemu script (format: A1 judul / TOF · ... / tabel Detik)' }, 400);
+        const tahan = new Set((Array.isArray(d.tahan) ? d.tahan : []).filter(f => IKLAN.FUNNEL.includes(f)));
+        let baru = 0, ganti = 0, lewat = 0;
+        for (const [k, s] of S.entries()) {
+          const ada = ads.find(j => j.iklan.kode === s.kode && j.iklan.funnel === s.funnel);
+          if (ada) {
+            if (/proses/.test(ada.video.status)) { lewat++; continue; }
+            if (JSON.stringify(ada.iklan.baris) === JSON.stringify(s.baris)) { lewat++; continue; }   // script sama -> biarin (hasil lama tetap)
+            ada.iklan = { ...s, urut: k }; ada.video = { status: tahan.has(s.funnel) ? 'tahan' : 'antri', pesan: 'script berubah' }; ganti++; continue;
+          }
+          jobs.push({ id: Date.now().toString(36) + k.toString(36).padStart(2, '0'), dibuat: new Date().toISOString(), jenis: 'iklan', antrian: 'ads', status: 'siap', items: [], aset: [],
+            catatan: s.kode + ' ' + s.funnel + ' · ' + s.judul, iklan: { ...s, urut: k }, video: { status: tahan.has(s.funnel) ? 'tahan' : 'antri', ...(tahan.has(s.funnel) ? { pesan: 'nunggu rekaman tools' } : {}) } });
+          baru++;
+        }
+        save(); return json({ ok: 1, total: S.length, baru, ganti, lewat });
+      }
+      if (d.aksi === 'jalankan') {   // yang ditahan (mis. MOF nunggu tools) -> antri
+        let n = 0; for (const j of ads) if (j.video.status === 'tahan' && (!d.funnel || j.iklan.funnel === d.funnel)) { j.video = { status: 'antri' }; n++; }
+        save(); return json({ ok: 1, n });
+      }
+      if (d.aksi === 'tahan') {
+        let n = 0; for (const j of ads) if (j.video.status === 'antri' && (!d.funnel || j.iklan.funnel === d.funnel)) { j.video = { status: 'tahan', pesan: 'ditahan manual' }; n++; }
+        save(); return json({ ok: 1, n });
+      }
+      if (d.aksi === 'ulangGagal') { let n = 0; for (const j of ads) if (j.video.status === 'gagal') { j.video = { status: 'antri', pesan: 'diulang' }; n++; } save(); return json({ ok: 1, n }); }
+      if (d.aksi === 'hapusSemua') { const n = ads.filter(j => !/proses/.test(j.video.status)).length; jobs = jobs.filter(j => !isIklan(j) || /proses/.test(j.video.status)); save(); return json({ ok: 1, n }); }
+      json({ error: 'aksi nggak dikenal' }, 400);
     }); return;
   }
   if (u.pathname === '/api/hapus' && req.method === 'POST') {          // hapus file + thumbnail + hasil baca
@@ -455,7 +515,9 @@ http.createServer((req, res) => {
       jobs.push(job); save(); tulisBrief(job); processJob(job); json(job);
     }); return;
   }
-  let m = /^\/media\/(raw|referensi|output)\/(.+)$/.exec(u.pathname);
+  let m = /^\/media\/iklan\/(.+)$/.exec(u.pathname);
+  if (m) { const f = safeJoin(IKLAN_ASET, decodeURIComponent(m[1])); const ty = TIPE[path.extname(f || '').toLowerCase()] || (/\.pdf$/i.test(f || '') ? 'application/pdf' : 'video/mp4'); return f ? sendFile(req, res, f, ty) : (res.writeHead(400), res.end()); }
+  m = /^\/media\/(raw|referensi|output)\/(.+)$/.exec(u.pathname);
   if (m) { const f = safeJoin(path.join(ROOT, DIRS[m[1]]), decodeURIComponent(m[2])); const ty = TIPE[path.extname(f || '').toLowerCase()] || 'video/mp4'; return f ? sendFile(req, res, f, ty) : (res.writeHead(400), res.end()); }
   m = /^\/frames\/(.+)$/.exec(u.pathname);
   if (m) { const f = safeJoin(ANA, path.join(path.parse(decodeURIComponent(m[1])).name, 'frames.jpg')); return f ? sendFile(req, res, f, 'image/jpeg') : (res.writeHead(400), res.end()); }
