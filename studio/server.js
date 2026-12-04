@@ -64,7 +64,8 @@ function daftarOutput() {
       }
       const base = path.parse(v).name, th = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => isi.includes(t)) || isi.find(x => IMG.test(x));
       let iklan = null; if (isi.includes('iklan.json')) try { iklan = JSON.parse(fs.readFileSync(path.join(p, 'iklan.json'), 'utf8')); } catch {}
-      L.push({ name: f + '/' + v, judul: f, uploaded: !!tanda[f], ...(iklan ? { jenis: 'iklan', iklan } : {}), thumb: th ? f + '/' + th : null, size: fs.statSync(path.join(p, v)).size, mtime: fs.statSync(path.join(p, v)).mtimeMs });
+      const pv = isi.includes('pv') && fs.existsSync(path.join(p, 'pv', base + '.mp4')) ? f + '/pv/' + base + '.mp4' : null;   // versi ringan buat diputar di HP
+      L.push({ name: f + '/' + v, judul: f, pv, uploaded: !!tanda[f], ...(iklan ? { jenis: 'iklan', iklan } : {}), thumb: th ? f + '/' + th : null, size: fs.statSync(path.join(p, v)).size, mtime: fs.statSync(path.join(p, v)).mtimeMs });
     } else if (VIDEO.test(f)) {
       const base = path.parse(f).name, th = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => fs.existsSync(path.join(dir, t)));
       L.push({ name: f, thumb: th || null, size: st.size, mtime: st.mtimeMs });
@@ -200,7 +201,7 @@ function pilihSuara(s, bawaan) { const sumber = s === 'asli' ? 'upload' : s === 
 // backsound + SFX dari pustaka audio/ (cuma buat VO baru): { musik, sfx, tema: auto|gym|general }
 // VO baru: naskah 'perbaiki' (Claude tulis ulang pakai PANDUAN) / 'persis' (kalimat sumber apa adanya, cuma benerin salah dengar Whisper)
 // voice: 'ct:<id voice Cartesia>' (default Andi) atau 'edge:<nama>' (edge-tts, cadangan). 'vb:' = Voicebox lama (sudah dihapus, worker ganti ke Andi)
-function pilihVO(v, suara) { if (suara !== 'ulang') return null; v = v || {}; const voice = String(v.voice || ''); return { naskah: v.naskah === 'persis' ? 'persis' : 'perbaiki', emosi: ['excited', 'datar', 'marah'].includes(v.emosi) ? v.emosi : 'excited', voice: /^(ct|vb|edge):[\w.-]{1,100}$/.test(voice) ? voice : 'ct:a053f6bc-7df4-40de-96d4-de026bc47ce8', nama: String(v.nama || '').slice(0, 100) }; }
+function pilihVO(v, suara) { if (suara !== 'ulang') return null; v = v || {}; const voice = String(v.voice || ''); return { naskah: v.naskah === 'persis' ? 'persis' : 'perbaiki', emosi: ['excited', 'datar', 'marah'].includes(v.emosi) ? v.emosi : 'excited', voice: /^(ct|vb|edge):[\w.-]{1,100}$/.test(voice) ? voice : 'ct:04b567df-2923-4b0c-896b-4b7df0a07e1a', nama: String(v.nama || '').slice(0, 100) }; }
 // daftar voice yang dilaporkan pekerja PC (Voicebox jalannya di PC) -> buat dropdown Studio
 const VOICES = path.join(__dirname, 'voices.json');
 let voices = (() => { try { return JSON.parse(fs.readFileSync(VOICES, 'utf8')); } catch { return { list: [], waktu: 0 }; } })();

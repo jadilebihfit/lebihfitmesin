@@ -377,7 +377,7 @@ function pilihNaskah(p,n){NASKAH[p]=n;document.querySelectorAll('#'+p+'naskah bu
 let VOICE='';try{VOICE=localStorage.getItem('voice')||'';}catch{}
 function simpanVoice(v){VOICE=v;try{localStorage.setItem('voice',v);}catch{}for(const p of ['a','b']){const s=$('#'+p+'voice');if(s)s.value=v;}}
 async function muatVoice(){let d={list:[]};try{d=await (await fetch('/api/suara')).json();}catch{}
- const L=d.list&&d.list.length?d.list:[{id:'ct:a053f6bc-7df4-40de-96d4-de026bc47ce8',nama:'Andi'}];if(!L.some(v=>v.id===VOICE))VOICE=(L.find(v=>v.id===d.bawaan)||L[0]).id;
+ const L=d.list&&d.list.length?d.list:[{id:'ct:04b567df-2923-4b0c-896b-4b7df0a07e1a',nama:'Galang'}];if(!L.some(v=>v.id===VOICE))VOICE=(L.find(v=>v.id===d.bawaan)||L[0]).id;
  const h=L.map(v=>`<option value="${esc(v.id)}">${esc(v.nama)}${v.ket?' · '+esc(v.ket):''}</option>`).join('')+(d.online===false&&d.waktu?'<option disabled>(PC pekerja lagi mati, daftar terakhir)</option>':'');
  for(const p of ['a','b']){const s=$('#'+p+'voice');if(s){s.innerHTML=h;s.value=VOICE;}}}
 const voData=p=>{const s=$('#'+p+'voice');return{naskah:NASKAH[p],emosi:EMOSI[p],voice:s.value,nama:s.selectedOptions[0]?s.selectedOptions[0].textContent:''};};
@@ -444,7 +444,7 @@ const rapiNama=n=>{const m=/^(\d{8})_?(.*)\.[^.]+$/.exec(n);let s=(m?m[2]:n.repl
 const tgl=ms=>new Date(ms).toLocaleDateString('id-ID',{day:'numeric',month:'short'})+' '+new Date(ms).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
 const sumber=u=>{if(!u)return'';if(/^upload: /.test(u))return'📤 upload';try{const x=new URL(u);const k=x.hostname.replace('www.','').split('.')[0];const h=(/@[^/]+/.exec(x.pathname)||[''])[0];return({tiktok:'TikTok',instagram:'Instagram',youtube:'YouTube',youtu:'YouTube'}[k]||k)+(h?' '+h:'');}catch{return u.length>40?u.slice(0,40)+'…':u;}};
 function kartu(v){const src='/media/'+cur+'/'+encodeURIComponent(v.name),th=v.thumb?'/media/'+cur+'/'+encodeURIComponent(v.thumb):'';
- const media=v.audio?'<div class="aud">🎙</div><audio src="'+src+'" controls preload="none"></audio>':'<video src="'+src+'" '+(th?'poster="'+th+'"':'')+' controls preload="none"></video>';
+ const media=v.audio?'<div class="aud">🎙</div><audio src="'+src+'" controls preload="none"></audio>':'<video src="'+(v.pv?'/media/'+cur+'/'+encodeURIComponent(v.pv):src)+'" '+(th?'poster="'+th+'"':'')+' controls preload="none"></video>';
  return '<div class="b vid">'+media+'<div class="n"><div class="t" title="'+esc(v.name)+'">'+(v.judul?'📁 '+esc(v.judul):esc(rapiNama(v.name)))+'</div><div class="m">'+tgl(v.mtime)+' · '+(v.size/1048576).toFixed(1)+' MB'+(v.audio?' · audio':'')+'</div>'+
  '<div class="aksi"><a class="b mini" href="'+src+'" download title="Unduh">⬇</a>'+(th?'<a class="b mini" href="'+th+'" target="_blank" title="Thumbnail">🖼</a>':'')+
  (cur!=='output'?'<span class="b mini kuning bkbtn" onclick="bikin(\''+cur+'\',\''+esc(v.name)+'\')" title="Bikin video / carousel / quotes dari ini">🎬 Bikin</span>':'')+
@@ -470,7 +470,7 @@ function upCek(v){return '<label class="upck" onclick="event.stopPropagation()">
 async function tandai(j,on){const v=(files.output||[]).find(x=>x.judul===j);if(v)v.uploaded=on;render();
  const r=await fetch('/api/tandai',{method:'POST',body:JSON.stringify({judul:j,uploaded:on})});if(!r.ok){if(v)v.uploaded=!on;render();alert('Gagal nyimpen tanda');}}
 function isiFolder(v){if(v.slides)return isiSlide(v);const src='/media/output/'+encodeURIComponent(v.name),th=v.thumb?'/media/output/'+encodeURIComponent(v.thumb):'';const nm=s=>esc(s.split('/').pop());
- return '<div class="b vid isi"><video src="'+src+'" '+(th?'poster="'+th+'"':'')+' controls preload="none"></video><div class="n"><div class="t" style="text-transform:none">🎬 '+nm(v.name)+'</div><div class="m">Video · '+(v.size/1048576).toFixed(1)+' MB</div>'+
+ return '<div class="b vid isi"><video src="'+(v.pv?'/media/output/'+encodeURIComponent(v.pv):src)+'" '+(th?'poster="'+th+'"':'')+' controls preload="none"></video><div class="n"><div class="t" style="text-transform:none">🎬 '+nm(v.name)+'</div><div class="m">Video · '+(v.size/1048576).toFixed(1)+' MB</div>'+
   '<div class="aksi"><a class="b mini kuning" href="'+src+'" download>⬇ Unduh video</a></div>'+(v.judul?'<div class="'+(v.uploaded?'fold up':'')+'" style="border:0;background:none">'+upCek(v)+'</div>':'')+'</div></div>'+
   (th?'<div class="b vid isi"><a href="'+th+'" target="_blank"><img class="th" src="'+th+'"></a><div class="n"><div class="t" style="text-transform:none">🖼 '+nm(v.thumb)+'</div><div class="m">Thumbnail</div>'+
   '<div class="aksi"><a class="b mini kuning" href="'+th+'" download>⬇ Unduh thumbnail</a></div></div></div>':'');}

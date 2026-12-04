@@ -65,11 +65,14 @@ async function rapatkanJeda(f, MAKS = 0.26, SISA = 0.19) {
 }
 
 // ---------- Cartesia (TTS cloud, bahasa Indonesia native) ----------
-// User 2026-12-02: Voicebox/VoxCPM dihapus, VO pakai Cartesia sonic-3.6. Default voice: Andi (Dynamic Presenter).
+// User 2026-12-02: Voicebox/VoxCPM dihapus, VO pakai Cartesia sonic-3.6. 2026-12-04: akun Cartesia baru (Andi nggak ada) -> default voice Galang.
 // Kunci API di worker/kunci.json -> "cartesia" (gitignored, JANGAN di-commit). ~1 kredit per karakter.
 const CT = 'https://api.cartesia.ai', CT_VER = '2026-08-14', CT_MODEL = process.env.CARTESIA_MODEL || 'sonic-3.6';
-const CT_ANDI = 'a053f6bc-7df4-40de-96d4-de026bc47ce8';
-const kunciCartesia = () => { try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'kunci.json'), 'utf8')).cartesia || ''; } catch { return ''; } };
+const CT_ANDI = '04b567df-2923-4b0c-896b-4b7df0a07e1a';
+// "cartesiaCadangan": [kunci lain] -> kalau kredit kunci aktif habis (402) / ditolak (401/403), otomatis pindah ke kunci berikutnya
+const daftarKunciCt = () => { try { const k = JSON.parse(fs.readFileSync(path.join(__dirname, 'kunci.json'), 'utf8')); return [k.cartesia, ...(k.cartesiaCadangan || [])].filter(x => typeof x === 'string' && x.startsWith('sk_car_')); } catch { return []; } };
+let ctIdx = 0;
+const kunciCartesia = () => { const L = daftarKunciCt(); return L[Math.min(ctIdx, L.length - 1)] || ''; };
 const ctHead = () => ({ Authorization: 'Bearer ' + kunciCartesia(), 'Cartesia-Version': CT_VER });
 let voiceTerakhir = '', voiceKirim = 0;
 // EMOSI: Cartesia punya generation_config.emotion, tapi menurut docs cuma andal buat bahasa Inggris.
@@ -104,12 +107,15 @@ async function laporVoice() {
 // naskah -> audio Cartesia (WAV 44.1k) -> mp3 narasi
 async function suaraCartesia(voice, teks, ke, emosi = 'excited', cfg = null) {
   if (!kunciCartesia()) throw new Error('Kunci Cartesia belum diisi (worker/kunci.json -> "cartesia")');
+  if (voice === 'a053f6bc-7df4-40de-96d4-de026bc47ce8') voice = CT_ANDI;   // Andi (akun Cartesia lama) nggak ada di akun baru -> Galang
   const E = EMOSI[emosi] || EMOSI.excited, wav = ke.replace(/\.mp3$/, '_ct.wav');
   let r;
   for (let coba = 0; coba < 3; coba++) {
     r = await fetch(CT + '/tts/bytes', { method: 'POST', headers: { ...ctHead(), 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(180e3),
       body: JSON.stringify({ model_id: CT_MODEL, transcript: teks, voice: { id: voice }, language: 'id',
         output_format: { container: 'wav', encoding: 'pcm_s16le', sample_rate: 44100 }, generation_config: cfg || E.ct }) }).catch(e => ({ ok: false, status: 0, text: async () => String(e) }));
+    if ([401, 402, 403].includes(r.status) && ctIdx < daftarKunciCt().length - 1) {   // kredit habis -> kunci cadangan
+      ctIdx++; ctCache.t = 0; log(`cartesia ${r.status} -> pindah ke kunci cadangan #${ctIdx}`); coba--; continue; }
     if (r.ok || (r.status >= 400 && r.status < 500 && r.status !== 429)) break;
     await new Promise(x => setTimeout(x, 5000 * (coba + 1)));
   }
@@ -118,6 +124,28 @@ async function suaraCartesia(voice, teks, ke, emosi = 'excited', cfg = null) {
   const c = await run('ffmpeg', ['-v', 'error', '-y', '-i', wav, '-ac', '1', '-ar', '44100', '-b:a', '192k', ke]);
   if (c.code !== 0) throw new Error('konversi suara Cartesia gagal: ' + c.err.slice(-200));
   log('cartesia:', voice, emosi, teks.length, 'karakter');
+}
+
+// PREVIEW RINGAN buat diputar di app (HP lewat Tailscale lambat kalau muter file asli ~6 Mbps):
+// output/<judul>/pv/<video>.mp4 = 720p ~1.2 Mbps faststart. File asli tetap utuh (dipakai buat download/upload).
+async function buatPreview(maks = 99) {
+  const OUT = path.join(KIT, '..', 'output'); let n = 0;
+  let isi; try { isi = fs.readdirSync(OUT); } catch { return; }
+  for (const f of isi) {
+    if (n >= maks) break;
+    const p = path.join(OUT, f); let v;
+    try { if (!fs.statSync(p).isDirectory()) continue; v = fs.readdirSync(p).find(x => /\.(mp4|mov|m4v)$/i.test(x)); } catch { continue; }
+    if (!v) continue;
+    const pvDir = path.join(p, 'pv'), pv = path.join(pvDir, path.parse(v).name + '.mp4');
+    if (fs.existsSync(pv)) continue;
+    fs.mkdirSync(pvDir, { recursive: true });
+    const tmp = path.join(KERJA, 'pv_tmp.mp4');
+    const r = await run('ffmpeg', ['-v', 'error', '-y', '-i', path.join(p, v), '-vf', 'scale=720:-2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '27', '-maxrate', '1500k', '-bufsize', '3000k',
+      '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', tmp]);
+    if (r.code !== 0) { log('preview gagal', f, r.err.slice(-150)); continue; }
+    fs.copyFileSync(tmp, pv); fs.rmSync(tmp, { force: true }); n++;
+    log('preview:', f, (fs.statSync(pv).size / 1048576).toFixed(1) + ' MB');
+  }
 }
 
 async function loop() {
@@ -131,6 +159,7 @@ async function loop() {
       if (tugas) await proses(tugas).catch(async e => { log('GAGAL', tugas.id, e.stack || e);
         fs.rmSync(path.join(KERJA, tugas.id, 'frames'), { recursive: true, force: true });
         await lapor(tugas.id, 'gagal', '', { pesan: String(e.message || e).slice(0, 400) }); });
+      await buatPreview(tugas ? 2 : 99).catch(e => log('preview error', e.message));
     } catch (e) { log('NAS nggak bisa dihubungi:', e.message); }
     await new Promise(r => setTimeout(r, 30e3));
   }
