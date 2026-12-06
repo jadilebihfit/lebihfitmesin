@@ -586,8 +586,8 @@ function render(){
      if(OF!=='iklan'){o+=A.length?A.map(kartuFolder).join(''):'<div class="empty">Masih kosong.</div>';$('#list').h=o;}
      else if(OSUB==='video'){const VID=A;if(!FN.includes(OFN))OFN='TOF';
       o+='<div class="seg" style="grid-column:1/-1;margin:0">'+FN.map(k=>`<button type="button" class="${OFN===k?'on':''}" onclick="filterFun('${k}')">${k} <small style="opacity:.7">${VID.filter(v=>v.iklan.funnel===k).length}</small></button>`).join('')+'</div>';
-      const L3=VID.filter(v=>v.iklan.funnel===OFN);let last='';
-      for(const v of L3){const a=v.iklan||{};if(a.kode!==last){last=a.kode;o+='<div class="anghd" style="grid-column:1/-1">'+esc(a.kode||'')+' <small>'+esc(a.judul||'')+'</small></div>';}o+=kartuFolder(v);}
+      const L3=VID.filter(v=>v.iklan.funnel===OFN);
+      o+=L3.map(kartuFolder).join('');   // 2 per baris kayak organik (kode + hook udah ada di judul kartu)
       if(!L3.length)o+='<div class="empty">Belum ada video iklan '+OFN+'.</div>';}
      else{for(const f of FN){const Gf=A.filter(v=>v.iklan.funnel===f);if(!Gf.length)continue;o+='<div class="anghd" style="grid-column:1/-1">'+f+' <small>'+Gf.length+' gambar</small></div>'+Gf.map(kartuFolder).join('');}
       if(!A.length)o+='<div class="empty">Belum ada iklan gambar.</div>';}
