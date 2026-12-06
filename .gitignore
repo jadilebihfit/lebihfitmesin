@@ -34,3 +34,6 @@ worker/voxcpm.txt
 studio/akses.txt
 
 worker/kunci.json
+studio/chat.json
+studio/chat_arsip_*.json
+studio/chat_files/

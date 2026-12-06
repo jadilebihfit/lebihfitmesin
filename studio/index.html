@@ -167,13 +167,39 @@ select{color:var(--ink)}select option{background:#222}
 .anghd{font:800 13px Inter,sans-serif;margin:16px 2px 6px;color:var(--ink)}.anghd small{color:var(--mut);font-weight:500}
 /* tab bar bawah */
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:5;background:rgba(14,14,14,.96);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:8px 8px calc(10px + env(safe-area-inset-bottom))}
-.tabbar .in{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}
+.tabbar .in{max-width:480px;margin:0 auto;display:grid;grid-template-columns:repeat(6,1fr)}
 .tb{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 2px;color:var(--mut);font:500 12px Inter,sans-serif;cursor:pointer;background:none;border:0}
 .tb svg{width:24px;height:24px}
 .tb.on{color:var(--lime)}.tb.on:before{content:"";position:absolute;top:-9px;width:34px;height:4px;border-radius:0 0 4px 4px;background:var(--lime)}
 .tb .n{position:absolute;top:2px;left:calc(50% + 6px);background:var(--lime);color:#111;font-size:10px;font-weight:800;border-radius:99px;padding:0 5px;line-height:15px}
 @media(max-width:380px){.duo{grid-template-columns:1fr}.stats b{font-size:17px}}
 .adtx{margin-top:10px;padding:10px;border-radius:12px;background:#1d1d1d}.adtk{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}.adtk .b{flex:0 0 auto;width:auto;padding:4px 12px}.adtv{font-size:14px;line-height:1.5;white-space:normal;word-break:break-word}
+
+/* tab chat */
+#v-chat.on{display:flex;flex-direction:column}
+.chd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 10px}.chd h2{margin:0}
+.chst{font-size:12px;color:var(--mut)}.chst i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#555;margin-right:5px}.chst i.on{background:var(--lime)}
+#chl{display:flex;flex-direction:column;gap:10px;padding-bottom:150px}
+.cm{max-width:92%;padding:10px 13px;border-radius:16px;font-size:14.5px;line-height:1.5;word-break:break-word}
+.cm.u{align-self:flex-end;background:var(--lime);color:#111;border-bottom-right-radius:5px;white-space:pre-wrap}
+.cm.c{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:5px;width:92%}
+.cm.c p{margin:0 0 8px}.cm.c p:last-child{margin:0}.cm.c ul,.cm.c ol{margin:4px 0 8px;padding-left:20px}.cm.c h3,.cm.c h4{margin:10px 0 6px;font-size:15px}
+.cm code{font:12.5px JB,ui-monospace,monospace;background:#2a2a2a;padding:1px 5px;border-radius:5px}.cm.u code{background:rgba(0,0,0,.12)}
+.cm pre{background:#0f0f0f;border:1px solid var(--line);border-radius:10px;padding:9px;overflow-x:auto;margin:6px 0}.cm pre code{background:none;padding:0;white-space:pre}
+.cm table{border-collapse:collapse;font-size:13px;margin:6px 0;display:block;overflow-x:auto}.cm td,.cm th{border:1px solid var(--line);padding:4px 7px}
+.cm .meta{font-size:11px;color:var(--mut);margin-top:6px}.cm.u .meta{color:#3b4a10}
+.cm img.lp{max-width:160px;max-height:160px;border-radius:10px;display:block;margin-bottom:6px}
+.cstep{margin:0 0 8px;font-size:12.5px;color:var(--mut)}.cstep summary{cursor:pointer;list-style:none}.cstep summary::-webkit-details-marker{display:none}
+.cstep ol{margin:6px 0 0;padding-left:18px;max-height:260px;overflow:auto}.cstep li{margin:2px 0;font:12px JB,ui-monospace,monospace}.cstep li.t{font-family:Inter,sans-serif;font-style:italic}
+.cnow{display:flex;gap:7px;align-items:center;font-size:12.5px;color:var(--amb);margin-top:6px}.cnow:before{content:"";width:9px;height:9px;border-radius:50%;background:var(--amb);animation:cp 1s infinite alternate}
+@keyframes cp{to{opacity:.25}}
+.cbar{position:fixed;left:0;right:0;bottom:calc(66px + env(safe-area-inset-bottom));z-index:4;padding:8px 10px;background:linear-gradient(transparent,var(--bg) 30%)}
+.cbar .in{max-width:480px;margin:0 auto;display:flex;gap:7px;align-items:flex-end}
+.cbar textarea{flex:1;min-height:46px;max-height:160px;resize:none;padding:12px 13px;border-radius:16px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:15px Inter,sans-serif}
+.cbar .cb{width:46px;height:46px;flex:0 0 46px;border-radius:14px;border:0;display:grid;place-items:center;cursor:pointer;font-size:19px;background:var(--card2);color:var(--ink)}
+.cbar .cb.go{background:var(--lime);color:#111}.cbar .cb.st{background:var(--pk);color:#fff}
+.clamp{max-width:480px;margin:0 auto 6px;display:flex;gap:6px;flex-wrap:wrap}.clamp span{font-size:12px;background:var(--card2);padding:3px 9px;border-radius:99px}
+.cempty{color:var(--mut);text-align:center;padding:40px 12px;font-size:14px}
 </style></head><body>
 <div class="phone">
  <div class="top">
@@ -293,6 +319,14 @@ select{color:var(--ink)}select option{background:#222}
   <div class="seg" id="aqseg"><button type="button" data-q="organik" onclick="pilihAQ('organik')">🌱 Organik</button><button type="button" data-q="ads" onclick="pilihAQ('ads')">📣 Ads</button></div>
   <div id="jobs"></div>
  </section>
+ <section id="v-chat" class="view">
+  <div class="chd"><h2>💬 Chat Claude</h2><div style="display:flex;gap:8px;align-items:center"><span class="chst" id="chst"><i></i>…</span><span class="chip" onclick="chatAksi('baru')" title="Mulai obrolan baru (Claude lupa obrolan sebelumnya)">＋ Baru</span></div></div>
+  <div id="chl"></div>
+  <div class="cbar" id="cbar" style="display:none"><div class="clamp" id="clamp"></div><div class="in">
+   <button class="cb" title="Lampirin gambar/file" onclick="$('#cfile').click()">📎</button><input type="file" id="cfile" multiple style="display:none" onchange="chatLampir(this.files)">
+   <textarea id="cin" rows="1" placeholder="Tulis revisi… (Enter = baris baru)" oninput="this.style.height='auto';this.style.height=Math.min(160,this.scrollHeight)+'px'"></textarea>
+   <button class="cb go" id="cgo" title="Kirim" onclick="chatKirim()">➤</button></div></div>
+ </section>
 </div>
 <nav class="tabbar"><div class="in" id="tabs">
  <button class="tb on" data-t="home" onclick="show('home')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>Main</button>
@@ -300,6 +334,7 @@ select{color:var(--ink)}select option{background:#222}
  <button class="tb" data-t="referensi" onclick="show('folder','referensi')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3zM21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/></svg>Referensi</button>
  <button class="tb" data-t="output" onclick="show('folder','output')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Output</button>
  <button class="tb" data-t="antrian" onclick="show('antrian')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Antrian<span class="n" id="tbn" style="display:none"></span></button>
+<button class="tb" data-t="chat" onclick="show('chat')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5" stroke-linecap="round"/></svg>Chat<span class="n" id="chn" style="display:none"></span></button>
 </div></nav>
 <script>
 // login (cuma kalau dibuka dari link publik/Funnel): server jawab 401 -> layar password, habis masuk reload
@@ -367,7 +402,7 @@ function panelAds(){const A=jobs.filter(isAd).sort((a,b)=>(a.iklan.urut??0)-(b.i
 function filterOut(k){OF=k;OSUB='';try{localStorage.setItem('of',k);}catch{}render();scrollTo(0,0);}
 function buka(j){sub=j;render();scrollTo(0,0);}
 function kembali(){if(sub){sub=null;render();scrollTo(0,0);}else show('home');}
-function show(v,f){view=v;if(f)cur=f;sub=null;const t=v==='folder'?cur:v;document.querySelectorAll('.tb').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+(v==='folder'?'folder':v)));render();scrollTo(0,0);}
+function show(v,f){view=v;if(f)cur=f;sub=null;const t=v==='folder'?cur:v;document.querySelectorAll('.tb').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+(v==='folder'?'folder':v)));$('#cbar').style.display=v==='chat'?'':'none';render();if(v==='chat'){chatRender();setTimeout(()=>scrollTo(0,document.body.scrollHeight),30);}else scrollTo(0,0);}
 // ---- sumber narasi: link / upload video / upload audio ----
 let mode='link',ASETS=[],suara='ulang';
 const HINT={ulang:'Naskah baru, lalu dibacain suara AI (pilih voice di bawah).',asli:'Pakai suara dari videonya langsung, naskah nggak diubah.'};
@@ -580,6 +615,45 @@ function render(){
   const [a,x]=d.querySelectorAll('button');a.onclick=async()=>{if(!ev)return;ev.prompt();await ev.userChoice.catch(()=>{});ev=null;d.remove();};
   x.onclick=()=>{try{localStorage.setItem(K,Date.now());}catch{}d.remove();};document.body.appendChild(d);}})();
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+
+// ---- tab CHAT: revisi lewat Claude Code di PC (studio/chat.js + worker/chat.js) ----
+let CH={pesan:[],online:false,sibuk:false},CLAMP=[],chT=null,chSeen=0;
+const mdIn=t=>esc(t).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,]|$)/g,'$1<i>$2</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank">$1</a>');
+function md(src){const L=String(src||'').split('\n');let o='',i=0;
+ while(i<L.length){let l=L[i];
+  if(/^```/.test(l)){let c=[];i++;while(i<L.length&&!/^```/.test(L[i]))c.push(L[i++]);i++;o+='<pre><code>'+esc(c.join('\n'))+'</code></pre>';continue;}
+  if(/^\|.*\|\s*$/.test(l)){let r=[];while(i<L.length&&/^\|.*\|\s*$/.test(L[i]))r.push(L[i++]);r=r.filter(x=>!/^\|[\s:|-]+\|\s*$/.test(x));
+   o+='<table>'+r.map((x,k)=>'<tr>'+x.trim().slice(1,-1).split('|').map(c=>(k?'<td>':'<th>')+mdIn(c.trim())+(k?'</td>':'</th>')).join('')+'</tr>').join('')+'</table>';continue;}
+  let m=/^(#{1,4})\s+(.*)/.exec(l);if(m){o+='<h4>'+mdIn(m[2])+'</h4>';i++;continue;}
+  if(/^\s*([-*]|\d+[.)])\s+/.test(l)){const ol=/^\s*\d/.test(l);let it=[];while(i<L.length&&/^\s*([-*]|\d+[.)])\s+/.test(L[i]))it.push(L[i++].replace(/^\s*([-*]|\d+[.)])\s+/,''));
+   o+=(ol?'<ol>':'<ul>')+it.map(x=>'<li>'+mdIn(x)+'</li>').join('')+(ol?'</ol>':'</ul>');continue;}
+  if(!l.trim()){i++;continue;}
+  let p=[];while(i<L.length&&L[i].trim()&&!/^(```|#{1,4}\s|\s*([-*]|\d+[.)])\s+|\|)/.test(L[i]))p.push(L[i++]);if(!p.length)p.push(L[i++]);
+  o+='<p>'+p.map(mdIn).join('<br>')+'</p>';}
+ return o;}
+const jamCh=ms=>new Date(ms).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+function chatRender(){if(view!=='chat'){const n=CH.pesan.filter(m=>m.dari==='claude'&&m.status!=='proses'&&m.waktu>chSeen).length;const b=$('#chn');if(b){b.style.display=n&&chSeen?'':'none';b.textContent=n;}return;}
+ chSeen=Date.now();$('#chn').style.display='none';
+ $('#chst').h='<i class="'+(CH.online?'on':'')+'"></i>PC '+(CH.online?'online':'offline');
+ const bawah=innerHeight+scrollY>=document.body.scrollHeight-160;
+ $('#chl').h=CH.pesan.length?CH.pesan.map(m=>{
+  if(m.dari==='user')return '<div class="cm u">'+(m.lampiran||[]).map(f=>/\.(png|jpe?g|webp|gif)$/i.test(f)?'<img class="lp" src="/api/chat/file/'+esc(f)+'">':'<div>📎 '+esc(f)+'</div>').join('')+esc(m.teks)+'<div class="meta">'+jamCh(m.waktu)+(m.status==='antri'?' · ⏳ antri':m.status==='batal'?' · dibatalin':'')+'</div></div>';
+  const L=m.langkah||[],jalan=m.status==='proses',alat=L.filter(x=>x.k==='alat');
+  const st=alat.length?'<details class="cstep"'+(jalan?' open':'')+'><summary>⚙️ '+alat.length+' langkah'+(jalan?' (jalan…)':'')+' ▾</summary><ol>'+L.map(x=>'<li class="'+(x.k==='teks'?'t':'')+'">'+esc(x.v)+'</li>').join('')+'</ol></details>':'';
+  const dur=m.selesai?Math.round((m.selesai-m.waktu)/1000):0;
+  return '<div class="cm c">'+st+(m.teks?md(m.teks):jalan?'':'<p>(kosong)</p>')+(jalan?'<div class="cnow">'+(L.length?esc(L[L.length-1].v):'Claude lagi mikir…')+'</div>':'')+
+   '<div class="meta">'+jamCh(m.waktu)+(dur?' · '+(dur>=60?Math.floor(dur/60)+'m ':'')+dur%60+' dtk':'')+({gagal:' · ❌ gagal',stop:' · ⏹ dihentikan'}[m.status]||'')+'</div></div>';}).join('')
+  :'<div class="cempty">Tulis revisi di bawah, misalnya:<br><i>"ganti kaos A2 TOF jadi hijau, render ulang video itu aja"</i><br><br>Claude Code di PC yang ngerjain (sama kayak di terminal) dan di akhir push perubahannya ke GitHub.</div>';
+ const g=$('#cgo');if(CH.sibuk){g.className='cb st';g.textContent='■';g.title='Stop';g.onclick=()=>chatAksi('stop');}else{g.className='cb go';g.textContent='➤';g.title='Kirim';g.onclick=chatKirim;}
+ $('#clamp').h=CLAMP.map((f,i)=>'<span>📎 '+esc(f.replace(/^[a-z0-9]+_/,''))+' <b style="cursor:pointer" onclick="CLAMP.splice('+i+',1);chatRender()">✕</b></span>').join('');
+ if(bawah)scrollTo(0,document.body.scrollHeight);}
+async function chatLoad(){try{const r=await fetch('/api/chat');if(r.ok){CH=await r.json();chatRender();}}catch{}}
+async function chatAksi(aksi,x={}){if(aksi==='baru'&&!confirm('Mulai obrolan baru? Claude bakal lupa obrolan sebelumnya (riwayat lama diarsip).'))return;
+ const r=await fetch('/api/chat',{method:'POST',body:JSON.stringify({aksi,...x})});const j=await r.json().catch(()=>({}));if(!r.ok)return alert(j.error||'gagal');CH=j;chatRender();}
+async function chatKirim(){const t=$('#cin').value.trim();if(!t&&!CLAMP.length)return;
+ await chatAksi('kirim',{teks:t,lampiran:CLAMP});$('#cin').value='';$('#cin').style.height='';CLAMP=[];chatRender();scrollTo(0,document.body.scrollHeight);}
+async function chatLampir(fl){for(const f of fl){const r=await fetch('/api/chat/file?nama='+encodeURIComponent(f.name),{method:'POST',body:f});const j=await r.json().catch(()=>({}));if(j.file)CLAMP.push(j.file);else alert('Gagal upload '+f.name);}$('#cfile').value='';chatRender();}
+let chTick=0;setInterval(()=>{chTick++;if(document.visibilityState==='visible'&&(view==='chat'||chTick%10===0))chatLoad();},1500);chatLoad();
 load();setInterval(()=>{if(busy())load();},3000);
 </script>
 <div class="bk" id="bk" hidden onclick="if(event.target===this)this.hidden=true"><div class="b bkc">

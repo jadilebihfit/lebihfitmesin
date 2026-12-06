@@ -25,7 +25,7 @@ const LOG = path.join(KERJA, 'worker.log');
 const log = (...a) => { const l = `[${new Date().toLocaleString('id-ID')}] ${a.join(' ')}`; console.log(l); try { fs.appendFileSync(LOG, l + '\n'); } catch {} };
 
 // satu pekerja saja per PC
-http.createServer((q, r) => r.end('lebihfit-worker')).on('error', () => { log('pekerja lain sudah jalan, keluar'); process.exit(0); }).listen(4399, '127.0.0.1', () => { log('pekerja nyala, NAS =', NAS, '| kerja =', KERJA, '| sisa', sisaGB().toFixed(1), 'GB'); bersihLama(); loop(); });
+http.createServer((q, r) => r.end('lebihfit-worker')).on('error', () => { log('pekerja lain sudah jalan, keluar'); process.exit(0); }).listen(4399, '127.0.0.1', () => { log('pekerja nyala, NAS =', NAS, '| kerja =', KERJA, '| sisa', sisaGB().toFixed(1), 'GB'); bersihLama(); loop(); require('./chat.js')({ NAS, KIT, KERJA, CLAUDE, log }); });
 
 function run(cmd, args, o = {}) {
   return new Promise(res => {

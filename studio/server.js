@@ -11,6 +11,7 @@ const MEDIA = f => VIDEO.test(f) || AUDIO.test(f);
 const ASET = path.join(ROOT, 'raw', 'aset');          // aset upload (gambar/video/audio/logo) + prompt-nya
 const BRIEF = path.join(__dirname, 'brief');           // ringkasan tiap kiriman buat Claude
 const IKLAN = require('./iklan.js');
+const CHAT = require('./chat.js');
 const IKLAN_DIR = path.join(ROOT, 'iklan'), IKLAN_ASET = path.join(IKLAN_DIR, 'aset');   // aset iklan: PDF ebook/kalender/daftar belanja, foto before/after, rekaman tools
 const isIklan = j => j.jenis === 'iklan';
 const TIPE = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac', '.mov': 'video/quicktime', '.webm': 'video/webm', '.txt': 'text/plain; charset=utf-8' };
@@ -303,6 +304,7 @@ http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = (o, c = 200) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
   if (cekLogin(req, res, u, json)) return;
+  if (CHAT.route(req, res, u, json)) return;   // tab Chat (studio/chat.js)
   if (u.pathname === '/') return sendFile(req, res, path.join(__dirname, 'index.html'), 'text/html; charset=utf-8');
   if (u.pathname === '/api/files') return json(listFiles());
   if (u.pathname === '/api/tandai' && req.method === 'POST') {          // centang "sudah diupload" di folder output
