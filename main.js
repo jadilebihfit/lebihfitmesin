@@ -27,7 +27,7 @@ function captionHTML(t,th){
 function sceneAt(t){let i=0;for(let k=0;k<SC.length;k++) if(t>=SC[k].s) i=k; return i;}
 const TR=0.55, TRPRE=0.22;
 function drawScene(i,t){
-  const sc=SC[i], th={...TH[sc.th],seed:i*13+5};
+  const sc=SC[i], th={...TH[sc.th],seed:i*13+5,i};
   const nxt=SC[i+1]?SC[i+1].s:61;
   const dur=nxt-sc.s;
   const z=1+0.03*sine(C((t-sc.s)/dur));
@@ -38,7 +38,7 @@ function drawScene(i,t){
   return s;
 }
 const DEFS=`<defs>
-<linearGradient id="tank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#EA4A33"/><stop offset=".65" stop-color="#D93D2A"/><stop offset="1" stop-color="#A82B1C"/></linearGradient>
+<linearGradient id="tank" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${(window.KAOS||{}).a||'#EA4A33'}"/><stop offset=".65" stop-color="${(window.KAOS||{}).b||'#D93D2A'}"/><stop offset="1" stop-color="${(window.KAOS||{}).c||'#A82B1C'}"/></linearGradient>
 <radialGradient id="glowL"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
 <radialGradient id="glowD"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
 <radialGradient id="doorlight" cx=".5" cy=".55"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#F2B640" stop-opacity=".4"/></radialGradient>
@@ -46,7 +46,7 @@ const DEFS=`<defs>
 <pattern id="dotsD" width="44" height="44" patternUnits="userSpaceOnUse"><circle cx="22" cy="22" r="2.4" fill="#1E1A18" opacity=".12"/></pattern>
 <pattern id="dotsL" width="44" height="44" patternUnits="userSpaceOnUse"><circle cx="22" cy="22" r="2.4" fill="#fff" opacity=".1"/></pattern>
 <clipPath id="lensclip"><path d="M-150,0 C-110,-96 110,-96 150,0 C110,96 -110,96 -150,0Z"/></clipPath>
-${typeof GYMDEFS!=='undefined'?GYMDEFS:''}</defs>`;
+${typeof GYMDEFS!=='undefined'?GYMDEFS:''}${typeof LATARDEFS!=='undefined'?LATARDEFS:''}</defs>`;
 function renderFrame(t){
   const i=sceneAt(t+TRPRE);
   let svg='';

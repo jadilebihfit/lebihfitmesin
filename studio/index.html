@@ -134,6 +134,9 @@ h2{font-size:19px;font-weight:800;margin:24px 0 12px}
 .fold .n{padding:10px 11px 12px}
 .fold .t{font-weight:700;font-size:14px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-transform:capitalize}
 .fold .m{color:var(--mut);font-size:12px;margin-top:2px}
+.fold.grp .cov{aspect-ratio:1/1}.fold.grp .t{font-size:16px;text-transform:none}
+.crumb{grid-column:1/-1;display:flex;align-items:center;gap:10px;margin:0 0 2px}.crumb b{font-size:16px}.crumb small{color:var(--mut);font-size:13px}
+#ofil button{padding:12px 6px;font-size:14px}
 .upck{display:flex;align-items:center;gap:7px;margin-top:8px;padding:7px 9px;border-radius:10px;background:var(--card2);border:1px solid var(--line);font:600 12px Inter,sans-serif;color:var(--mut);cursor:pointer;user-select:none}
 .upck input{accent-color:var(--lime);width:16px;height:16px;margin:0}
 .fold.up{border-color:var(--lime)}
@@ -170,6 +173,7 @@ select{color:var(--ink)}select option{background:#222}
 .tb.on{color:var(--lime)}.tb.on:before{content:"";position:absolute;top:-9px;width:34px;height:4px;border-radius:0 0 4px 4px;background:var(--lime)}
 .tb .n{position:absolute;top:2px;left:calc(50% + 6px);background:var(--lime);color:#111;font-size:10px;font-weight:800;border-radius:99px;padding:0 5px;line-height:15px}
 @media(max-width:380px){.duo{grid-template-columns:1fr}.stats b{font-size:17px}}
+.adtx{margin-top:10px;padding:10px;border-radius:12px;background:#1d1d1d}.adtk{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}.adtk .b{flex:0 0 auto;width:auto;padding:4px 12px}.adtv{font-size:14px;line-height:1.5;white-space:normal;word-break:break-word}
 </style></head><body>
 <div class="phone">
  <div class="top">
@@ -184,7 +188,7 @@ select{color:var(--ink)}select option{background:#222}
 
  <section id="v-home" class="view on">
   <div class="hero">
-   <div class="ava"><i id="ava">💪</i></div>
+   <div class="ava"><i id="ava" style="background:#2a2a2a url(/app/bangfit.jpg) center/cover no-repeat"></i></div>
    <h1>LEBIHFIT Studio</h1>
    <div class="at">@lebihfit · <span id="pkst">pekerja PC …</span></div>
   </div>
@@ -324,10 +328,11 @@ const ago=s=>{if(!s)return'belum pernah';const m=Math.round((Date.now()-Date.par
 function tog(k){const x=$('#x-'+k),c=$('#c-'+k),on=x.style.display==='none';x.style.display=on?'block':'none';c.classList.toggle('on',on);if(on)x.focus();}
 async function paste(){try{$('[name=link]').value=(await navigator.clipboard.readText()).trim();}catch{$('[name=link]').focus();}}
 let sub=null;   // folder output yang lagi dibuka
-let OF='semua';try{OF=localStorage.getItem('of')||'semua';}catch{}   // filter output: semua / video / carousel / quotes
+let OF='organik';try{OF=localStorage.getItem('of')==='iklan'?'iklan':'organik';}catch{}   // tab output: organik / iklan
 let AQ='organik';try{AQ=localStorage.getItem('aq')||'organik';}catch{}   // antrian: organik / ads
 function pilihAQ(k){AQ=k;try{localStorage.setItem('aq',k);}catch{}render();}
-let OFN='semua';function filterFun(k){OFN=k;render();}
+let OFN='TOF';function filterFun(k){OFN=k;render();}
+let OSUB='';function bukaIk(k){OSUB=k;render();scrollTo(0,0);}   // folder di dalam tab: '' = pilih, organik: video/carousel/quotes, iklan: video/gambar
 const FN=['TOF','MOF','BOF'],isAd=j=>j.jenis==='iklan';
 const adSt=j=>j.video?j.video.status:'antri';
 async function adAksi(aksi,x={}){if(aksi==='hapusSemua'&&!confirm('Hapus semua antrian ads? (video yang sudah jadi di Output tetap ada)'))return;
@@ -359,7 +364,7 @@ function panelAds(){const A=jobs.filter(isAd).sort((a,b)=>(a.iklan.urut??0)-(b.i
     (/siap|gagal|tahan/.test(s)?' <span class="b mini" onclick="ulang(\''+j.id+'\')" title="Bikin (ulang)">↻</span>':'')+'</div>';}
   o+='</div>';}
  return o+form;}
-function filterOut(k){OF=k;try{localStorage.setItem('of',k);}catch{}render();scrollTo(0,0);}
+function filterOut(k){OF=k;OSUB='';try{localStorage.setItem('of',k);}catch{}render();scrollTo(0,0);}
 function buka(j){sub=j;render();scrollTo(0,0);}
 function kembali(){if(sub){sub=null;render();scrollTo(0,0);}else show('home');}
 function show(v,f){view=v;if(f)cur=f;sub=null;const t=v==='folder'?cur:v;document.querySelectorAll('.tb').forEach(b=>b.classList.toggle('on',b.dataset.t===t));document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+(v==='folder'?'folder':v)));render();scrollTo(0,0);}
@@ -469,7 +474,15 @@ async function copyCap(b){const v=vSub();if(!v)return;try{await navigator.clipbo
 function upCek(v){return '<label class="upck" onclick="event.stopPropagation()"><input type="checkbox" data-j="'+esc(v.judul)+'" '+(v.uploaded?'checked':'')+' onchange="tandai(this.dataset.j,this.checked)"> '+(v.uploaded?'Sudah diupload':'Tandai sudah upload')+'</label>';}
 async function tandai(j,on){const v=(files.output||[]).find(x=>x.judul===j);if(v)v.uploaded=on;render();
  const r=await fetch('/api/tandai',{method:'POST',body:JSON.stringify({judul:j,uploaded:on})});if(!r.ok){if(v)v.uploaded=!on;render();alert('Gagal nyimpen tanda');}}
-function isiFolder(v){if(v.slides)return isiSlide(v);const src='/media/output/'+encodeURIComponent(v.name),th=v.thumb?'/media/output/'+encodeURIComponent(v.thumb):'';const nm=s=>esc(s.split('/').pop());
+// teks iklan Meta (primary/headline/description/CTA) dari iklan.json -> kartu dengan tombol copy per kolom
+let ADT=[];function teksAds(v){const m=v.iklan&&v.iklan.meta_ads;if(!m)return '';ADT=[m.primary,m.headline,m.description,m.cta];
+ const row=(k,t,i)=>'<div class="adtx"><div class="adtk"><b>'+k+'</b><span class="b mini kuning" onclick="copyAd(this,'+i+')">📋 Copy</span></div><div class="adtv">'+esc(t||'-').replace(/\n/g,'<br>')+'</div></div>';
+ return '<div class="b job" style="grid-column:1/-1"><b>📝 Teks iklan Meta</b>'+row('Primary text',m.primary,0)+row('Headline',m.headline,1)+row('Description',m.description,2)+row('Call to action',m.cta,3)+
+  '<div class="aksi" style="margin-top:8px"><span class="b mini" onclick="copyAd(this,-1)">📋 Copy semua</span></div></div>';}
+async function copyAd(b,i){const L=['PRIMARY TEXT','HEADLINE','DESCRIPTION','CALL TO ACTION'];const t=i<0?ADT.map((x,k)=>L[k]+'\n'+x).join('\n\n'):ADT[i];const o=b.textContent;
+ try{await navigator.clipboard.writeText(t);}catch{const e=document.createElement('textarea');e.value=t;document.body.appendChild(e);e.select();document.execCommand('copy');e.remove();}b.textContent='✓ Ke-copy';setTimeout(()=>b.textContent=o,1600);}
+function isiFolder(v){return isiFolder0(v)+teksAds(v);}
+function isiFolder0(v){if(v.slides)return isiSlide(v);const src='/media/output/'+encodeURIComponent(v.name),th=v.thumb?'/media/output/'+encodeURIComponent(v.thumb):'';const nm=s=>esc(s.split('/').pop());
  return '<div class="b vid isi"><video src="'+(v.pv?'/media/output/'+encodeURIComponent(v.pv):src)+'" '+(th?'poster="'+th+'"':'')+' controls preload="none"></video><div class="n"><div class="t" style="text-transform:none">🎬 '+nm(v.name)+'</div><div class="m">Video · '+(v.size/1048576).toFixed(1)+' MB</div>'+
   '<div class="aksi"><a class="b mini kuning" href="'+src+'" download>⬇ Unduh video</a></div>'+(v.judul?'<div class="'+(v.uploaded?'fold up':'')+'" style="border:0;background:none">'+upCek(v)+'</div>':'')+'</div></div>'+
   (th?'<div class="b vid isi"><a href="'+th+'" target="_blank"><img class="th" src="'+th+'"></a><div class="n"><div class="t" style="text-transform:none">🖼 '+nm(v.thumb)+'</div><div class="m">Thumbnail</div>'+
@@ -501,8 +514,6 @@ function beranda(run){
  $('#coinv').textContent=out.length+' konten';
  $('#pkst').innerHTML=PK.online?'<span style="color:var(--lime)">● pekerja PC nyala</span>':'○ pekerja PC mati';
  $('#bdot').style.display=aktif?'block':'none';$('#tbn').style.display=aktif?'block':'none';$('#tbn').textContent=aktif;
- const th=out.find(v=>v.thumb);const av=$('#ava');const bg=th?'url("/media/output/'+encodeURIComponent(th.thumb)+'")':'';
- if(av._bg!==bg){av._bg=bg;av.style.backgroundImage=bg;av.textContent=bg?'':'💪';}
  const I={o:'<svg viewBox="0 0 24 24" fill="#C6F432"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',r:'<svg viewBox="0 0 24 24" fill="none" stroke="#C6F432" stroke-width="2.4" stroke-linejoin="round"><path d="M3 5h6a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H3zM21 5h-6a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h7z"/></svg>',w:'<svg viewBox="0 0 24 24" fill="none" stroke="#C6F432" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v12m0 0-5-5m5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>'};
  $('#stats').h=`<div onclick="show('folder','output')"><b>${I.o}${out.length}</b><span>Output</span></div><div onclick="show('folder','referensi')"><b>${I.r}${(files.referensi||[]).length}</b><span>Referensi</span></div><div onclick="show('folder','raw')"><b>${I.w}${(files.raw||[]).length}</b><span>Raw</span></div>`;
  const H=['Min','Sen','Sel','Rab','Kam','Jum','Sab'],now=new Date();let w='';
@@ -521,20 +532,33 @@ function render(){
  beranda(run);
  if(view==='folder'){const s=q();const L=(files[cur]||[]).filter(v=>!s||v.name.toLowerCase().includes(s)||v.transkrip.toLowerCase().includes(s));
   const V=cur==='output'&&sub?(files.output||[]).find(x=>x.judul===sub):null;if(sub&&!V)sub=null;
-  if(V){$('#ft').innerHTML=(V.jenis==='carousel'?'🖼 ':V.jenis==='quotes'?'💬 ':'📁 ')+esc(V.judul)+' <span class="b mini merah" style="vertical-align:middle;margin-left:6px" onclick="hapusFolder()" title="Hapus folder">🗑</span>';$('#ft')._h=null;
-   $('#ofil').style.display='none';$('#list').h=isiFolder(V);}
+  if(V){$('#ft').innerHTML=(V.jenis==='carousel'?'🖼 ':V.jenis==='quotes'?'💬 ':V.jenis==='iklan'?'📣 ':'📁 ')+esc(V.judul)+' <span class="b mini merah" style="vertical-align:middle;margin-left:6px" onclick="hapusFolder()" title="Hapus folder">🗑</span>';$('#ft')._h=null;
+   $('#ofil').style.display='none';$('#list').h='<div style="grid-column:1/-1;min-width:0">'+isiFolder(V)+'</div>';}   // detail selalu lebar penuh
   else{let L2=L;
-   if(cur==='output'){const jn=v=>v.jenis||'video',n={semua:L.length,video:0,carousel:0,quotes:0,iklan:0};L.forEach(v=>n[jn(v)]++);
-    $('#ofil').h=[['semua','Semua'],['video','🎬 Video'],['iklan','📣 Iklan'],['carousel','🖼 Carousel'],['quotes','💬 Quotes']].map(([k,t])=>`<button type="button" class="${OF===k?'on':''}" onclick="filterOut('${k}')">${t} <small style="opacity:.7">${n[k]}</small></button>`).join('');
-    if(OF!=='semua')L2=L.filter(v=>jn(v)===OF);
-    if(OF==='iklan'){if(OFN!=='semua')L2=L2.filter(v=>v.iklan&&v.iklan.funnel===OFN);L2=L2.slice().sort((a,b)=>((a.iklan||{}).urut??0)-((b.iklan||{}).urut??0));}}
-   $('#ofil').style.display=cur==='output'?'flex':'none';
-   $('#ft').textContent=FOLD.find(x=>x[0]===cur)[1]+(cur==='output'&&OF!=='semua'?' · '+{video:'Video',carousel:'Carousel',quotes:'Quotes'}[OF]:'')+` (${L2.length})`;$('#ft')._h=null;
-   if(cur==='output'&&OF==='iklan'){const all=(files.output||[]).filter(v=>v.jenis==='iklan');
-    let o='<div class="seg" style="grid-column:1/-1;margin:0">'+['semua',...FN].map(k=>`<button type="button" class="${OFN===k?'on':''}" onclick="filterFun('${k}')">${k==='semua'?'Semua':k} <small style="opacity:.7">${k==='semua'?all.length:all.filter(v=>v.iklan.funnel===k).length}</small></button>`).join('')+'</div>';
-    let last='';for(const v of L2){const a=v.iklan||{};if(a.kode!==last){last=a.kode;o+='<div class="anghd" style="grid-column:1/-1">'+esc(a.kode||'')+' <small>'+esc(a.judul||'')+'</small></div>';}o+=kartuFolder(v);}
-    $('#list').h=L2.length?o:o+'<div class="empty">Belum ada video iklan'+(OFN!=='semua'?' '+OFN:'')+'.</div>';}
-   else $('#list').h=L2.length?L2.map(cur==='output'?kartuFolder:kartu).join(''):'<div class="empty">Masih kosong.</div>';}
+   if(cur==='output'){   // Output: Organik (Video/Carousel/Quotes) | Iklan (Video/Gambar) -> folder dulu, baru isinya
+    const isAdv=v=>v.jenis==='iklan',ORG=L.filter(v=>!isAdv(v)),ADS=L.filter(isAdv).sort((a,b)=>((a.iklan||{}).urut??0)-((b.iklan||{}).urut??0));
+    $('#ofil').h=[['organik','🌱 Organik',ORG.length],['iklan','📣 Iklan',ADS.length]].map(([k,t,n])=>`<button type="button" class="${OF===k?'on':''}" onclick="filterOut('${k}')">${t} <small style="opacity:.7">${n}</small></button>`).join('');
+    const G=OF==='iklan'?{video:ADS.filter(v=>!v.slides),gambar:ADS.filter(v=>!!v.slides)}:{video:ORG.filter(v=>(v.jenis||'video')==='video'),carousel:ORG.filter(v=>v.jenis==='carousel'),quotes:ORG.filter(v=>v.jenis==='quotes')};
+    const NM={video:'🎬 Video',gambar:'🖼 Gambar',carousel:'🖼 Carousel',quotes:'💬 Quotes'};if(OSUB&&!G[OSUB])OSUB='';
+    $('#ofil').style.display='flex';
+    $('#ft').textContent='Output · '+(OF==='iklan'?'Iklan':'Organik')+(OSUB?' · '+NM[OSUB].slice(3):'');$('#ft')._h=null;
+    if(!OSUB){   // tingkat 1: folder per jenis
+     const fold=(k,A)=>{const th=A[0]&&A[0].thumb?'/media/output/'+encodeURIComponent(A[0].thumb):'';
+      const m=OF==='iklan'?A.length+' iklan · '+FN.map(f=>f+' '+A.filter(v=>v.iklan.funnel===f).length).join(' · '):A.length+' konten';
+      return '<div class="b fold grp" role="button" onclick="bukaIk(\''+k+'\')">'+(th?'<img class="cov" src="'+th+'" loading="lazy">':'<div class="cov"></div>')+'<div class="n"><div class="t">'+NM[k]+'</div><div class="m">'+m+'</div></div></div>';};
+     $('#list').h=Object.keys(G).map(k=>fold(k,G[k])).join('');}
+    else{const A=G[OSUB];let o='<div class="crumb"><span class="chip" onclick="bukaIk(\'\')">← '+(OF==='iklan'?'Iklan':'Organik')+'</span><b>'+NM[OSUB]+'</b><small>'+A.length+'</small></div>';
+     if(OF!=='iklan'){o+=A.length?A.map(kartuFolder).join(''):'<div class="empty">Masih kosong.</div>';$('#list').h=o;}
+     else if(OSUB==='video'){const VID=A;if(!FN.includes(OFN))OFN='TOF';
+      o+='<div class="seg" style="grid-column:1/-1;margin:0">'+FN.map(k=>`<button type="button" class="${OFN===k?'on':''}" onclick="filterFun('${k}')">${k} <small style="opacity:.7">${VID.filter(v=>v.iklan.funnel===k).length}</small></button>`).join('')+'</div>';
+      const L3=VID.filter(v=>v.iklan.funnel===OFN);let last='';
+      for(const v of L3){const a=v.iklan||{};if(a.kode!==last){last=a.kode;o+='<div class="anghd" style="grid-column:1/-1">'+esc(a.kode||'')+' <small>'+esc(a.judul||'')+'</small></div>';}o+=kartuFolder(v);}
+      if(!L3.length)o+='<div class="empty">Belum ada video iklan '+OFN+'.</div>';}
+     else{for(const f of FN){const Gf=A.filter(v=>v.iklan.funnel===f);if(!Gf.length)continue;o+='<div class="anghd" style="grid-column:1/-1">'+f+' <small>'+Gf.length+' gambar</small></div>'+Gf.map(kartuFolder).join('');}
+      if(!A.length)o+='<div class="empty">Belum ada iklan gambar.</div>';}
+     $('#list').h=o;}}
+   else{$('#ofil').style.display='none';$('#ft').textContent=FOLD.find(x=>x[0]===cur)[1]+` (${L2.length})`;$('#ft')._h=null;
+    $('#list').h=L2.length?L2.map(kartu).join(''):'<div class="empty">Masih kosong.</div>';}}
   $('#asetv').h=cur!=='raw'?'':`<h2>Aset (${(files.aset||[]).length})</h2>`+((files.aset||[]).length?(files.aset).map(a=>{const src='/media/raw/aset/'+encodeURIComponent(a.name);const pv=a.jenis==='gambar'?`<img src="${src}">`:a.jenis==='video'?`<video src="${src}" muted preload="none"></video>`:a.jenis==='audio'?'🎵':'📄';
    return `<div class="b aset"><a class="pv" href="${src}" target="_blank">${pv}</a><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="font-size:12px;display:flex;justify-content:space-between"><b>${esc(a.name)}</b><span class="x" onclick="asetAksi('${esc(a.name)}',null,1)">✕</span></div><textarea placeholder="Prompt buat aset ini" onchange="asetAksi('${esc(a.name)}',this.value)">${esc(a.prompt)}</textarea></div></div>`;}).join(''):'<div class="empty">Belum ada aset. Tambah lewat tombol + Aset di halaman depan.</div>');}
  if(view==='pantau'){

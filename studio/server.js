@@ -58,7 +58,8 @@ function daftarOutput() {
       if (!v) {   // carousel / quotes: folder isi 01.jpg, 02.jpg, ... + caption.txt
         const S = isi.filter(x => IMG.test(x)).sort(); if (!S.length) continue;
         let caption = ''; try { caption = fs.readFileSync(path.join(p, 'caption.txt'), 'utf8').split('\n---\n(catatan internal')[0].trim(); } catch {}
-        L.push({ name: f + '/' + S[0], judul: f, jenis: S.length > 1 ? 'carousel' : 'quotes', slides: S.map(x => f + '/' + x), caption, uploaded: !!tanda[f], thumb: f + '/' + S[0],
+        let ik = null; if (isi.includes('iklan.json')) try { ik = JSON.parse(fs.readFileSync(path.join(p, 'iklan.json'), 'utf8')); } catch {}   // iklan gambar statis
+        L.push({ name: f + '/' + S[0], judul: f, ...(ik ? { jenis: 'iklan', iklan: ik } : { jenis: S.length > 1 ? 'carousel' : 'quotes' }), slides: S.map(x => f + '/' + x), caption, uploaded: !!tanda[f], thumb: f + '/' + S[0],
           size: S.reduce((n, x) => n + fs.statSync(path.join(p, x)).size, 0), mtime: fs.statSync(path.join(p, S[0])).mtimeMs });
         continue;
       }

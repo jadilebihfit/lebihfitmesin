@@ -3,6 +3,7 @@
 // -> Cartesia per segmen (emosi/speed/volume beda-beda) -> sambung -> Whisper timestamp -> Claude susun scene (PANDUAN + PANDUAN_IKLAN)
 // -> Claude pilih backsound/SFX sesuai mood funnel -> render -> mix -> upload output/<tgl> Iklan <kode> <funnel> <judul>/ (+ iklan.json)
 const fs = require('fs'), path = require('path');
+const { pasangLatar } = require('./latar_iklan');
 
 // emosi Cartesia yang boleh dipilih per segmen (API nerima string bebas, jadi kita batasi ke yang umum)
 const EMOSI_OK = ['excited', 'enthusiastic', 'confident', 'determined', 'calm', 'content', 'curious', 'surprised', 'serious', 'happy', 'angry', 'sad'];
@@ -108,6 +109,7 @@ async function prosesIklan(tg, H) {
     fs.copyFileSync(path.join(__dirname, 'iklan_lib.js'), path.join(dir, 'iklan_lib.js'));
     for (const h of ['page.html', 'thumb.html']) { const p = path.join(dir, h);
       fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace('<script src="aset.js"></script>', '<script src="aset.js"></script><script src="iklan_lib.js"></script>')); }
+    pasangLatar(dir, I.kode, I.funnel);   // background per scene sesuai naskah + kaos Bangfit beda tiap video (revisi 2026-12-06)
   };
   await lapor(id, 'proses', 'Claude nyusun scene iklan');
   await claude(dir, `Bikin video IKLAN @lebihfit. Baca PANDUAN.md sampai habis, lalu PANDUAN_IKLAN.md (aturan iklan, MENANG kalau bertentangan), bahan.md, segmen.txt (kapan tiap kalimat diucapkan + emosinya), ` +
@@ -171,7 +173,7 @@ async function prosesIklan(tg, H) {
     if (!r.ok) throw new Error('upload gagal ' + n);
   }
   const resep = path.join(KIT, 'hasil', nama); fs.mkdirSync(resep, { recursive: true });
-  for (const f of ['vids.js', 'keys.json', 'thumb.js', 'meta.json', 'naskah.txt', 'vo.json', 'segmen.txt', 'words.js', 'bahan.md', 'audio.json', 'earshot.txt', 'iklan.json']) if (fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(dir, f), path.join(resep, f));
+  for (const f of ['vids.js', 'keys.json', 'thumb.js', 'meta.json', 'naskah.txt', 'vo.json', 'segmen.txt', 'words.js', 'bahan.md', 'audio.json', 'earshot.txt', 'iklan.json', 'latar.json']) if (fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(dir, f), path.join(resep, f));
   for (const d of ['frames', 'hal', 'aset']) fs.rmSync(path.join(dir, d), { recursive: true, force: true });
   await lapor(id, 'siap', 'selesai', { hasil: nama, pesan: `${I.kode} ${I.funnel} · ${meta.judul || I.judul}` });
   log('== iklan selesai', id, '->', nama);

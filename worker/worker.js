@@ -313,12 +313,14 @@ async function pilihAudio(dir, opsi, dur) {
       out.sfx.push(x); akhir = x.t;
     }
   }
+  fs.writeFileSync(path.join(dir, 'audio_mix.json'), JSON.stringify(out, null, 1));   // buat remix ulang tanpa generate ulang
   return out;
 }
 // Mix: VO SELALU paling keras (aturan user), tapi backsound & SFX harus KEDENGERAN (user 2026-12-02: "masih terlalu kecil").
 // Dulu: musik -30 LUFS + ducking ratio 6 (pas VO ngomong musiknya hilang), SFX puncak -15 dBFS x0.6 -> kekecilan.
 // Sekarang: VO dikunci -16 LUFS, musik -23 LUFS lalu turun ~5 dB pas VO ngomong, SFX puncak ~-9 dBFS (tetap 2-3 dB di bawah puncak VO). Lalu master -14 LUFS.
-const MIX = { vo: -16, musik: -23, duckRatio: 2.5, duckThr: 0.05, sfxVol: 1.0, sfxLimit: 0.36 };
+// User 2026-12-04: backsound & SFX kecilin dikit, VO naikin -> VO -14, musik -26, SFX limit 0.25 (~-3 dB).
+const MIX = { vo: -14, musik: -26, duckRatio: 2.5, duckThr: 0.05, sfxVol: 1.0, sfxLimit: 0.25 };
 function susunMix(frames, vo, bg, sfx, dur, M = MIX) {
   const fa = ['-v', 'error', '-y', '-framerate', '60', '-i', frames, '-i', vo];
   const F = [`[1:a]aformat=sample_rates=48000:channel_layouts=stereo,loudnorm=I=${M.vo}:TP=-2:LRA=9,aresample=48000` + (bg ? ',asplit=2[vo][key]' : '[vo]')], mix = ['[vo]'];

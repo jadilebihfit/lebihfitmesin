@@ -11,7 +11,7 @@ function renderThumbL(v){
  let s=`<defs>${GYMDEFS}${DEFS.replace('<defs>','').replace('</defs>','')}<filter id="bgb" x="0" y="0" width="100%" height="100%"><feGaussianBlur stdDeviation="8"/></filter>
  <radialGradient id="halo"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".55" stop-color="#fff" stop-opacity=".4"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
  <linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#111" stop-opacity="0"/><stop offset="1" stop-color="#111" stop-opacity=".95"/></linearGradient></defs>`;
- s+=`<g filter="url(#bgb)">${gymBg(2,th)}</g><rect width="1080" height="1920" fill="#000" opacity=".22"/>`;
+ s+=`<g filter="url(#bgb)">${(window.LATAR&&typeof latarBg!=="undefined"?latarBg:gymBg)(2,{...th,i:0})}</g><rect width="1080" height="1920" fill="#000" opacity=".22"/>`;
  s+=`<circle cx="540" cy="420" r="230" fill="url(#halo)" opacity=".7"/>`;
  s+=hero({x:520,y:900,s:0.96,t:0.6,blink:1,expr:c.expr,flex:1,...c.pose,sweat:c.expr==='tired'?sweatDrops(0.3):''});
  s+=`<rect y="980" width="1080" height="940" fill="url(#fade)"/>`;

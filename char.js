@@ -26,12 +26,12 @@ function arm(a1,a2,o){
      `<ellipse cx="30" cy="20" rx="9" ry="20" fill="#fff" opacity=".3"/>`)+
      `<g transform="translate(0,180) rotate(${f(a2)})">`+
        (o.hoodie?`<rect x="-44" y="118" width="88" height="34" rx="10" fill="#1A1416" stroke="${K.OL}" stroke-width="5"/><path d="M-30,124 L-30,146 M-14,124 L-14,146 M2,124 L2,146 M18,124 L18,146" stroke="#3A3033" stroke-width="3"/>`+(o.watch?`<rect x="-26" y="104" width="52" height="46" rx="10" fill="#111" stroke="${K.OL}" stroke-width="5"/><rect x="-16" y="112" width="32" height="28" rx="5" fill="#2C2C30"/>`:''):`<path d="M-30,40 Q-20,80 -24,120" fill="none" stroke="${K.SKD}" stroke-width="5" stroke-linecap="round" opacity=".7"/>`)+
-       (o.hoodie?'':o.watch?`<rect x="-40" y="124" width="80" height="26" rx="8" fill="#2A2A2E" stroke="${K.OL}" stroke-width="5"/><rect x="-22" y="116" width="44" height="40" rx="10" fill="#111" stroke="${K.OL}" stroke-width="5"/><rect x="-13" y="124" width="26" height="22" rx="5" fill="#3FA9F5" opacity=".8"/>`:o.sleeve?'':`<rect x="-40" y="128" width="80" height="22" rx="8" fill="${K.RD}" stroke="${K.OL}" stroke-width="5"/>`)+
+       (o.hoodie?'':o.watch?`<rect x="-40" y="124" width="80" height="26" rx="8" fill="#2A2A2E" stroke="${K.OL}" stroke-width="5"/><rect x="-22" y="116" width="44" height="40" rx="10" fill="#111" stroke="${K.OL}" stroke-width="5"/><rect x="-13" y="124" width="26" height="22" rx="5" fill="#3FA9F5" opacity=".8"/>`:o.sleeve&&!o.sleeveCol?'':`<rect x="-40" y="128" width="80" height="22" rx="8" fill="${(window.KAOS||{}).gelang||K.RD}" stroke="${K.OL}" stroke-width="5"/>`)+
        (hold?`<g transform="translate(0,186) rotate(${f(o.holdRot||0)})">${dumbbell(hold)}</g><circle cy="186" r="45" fill="${K.SK}" stroke="${K.OL}" stroke-width="7.5"/>`:'')+
        (pm?`<path d="M-20,214 L-20,262 M2,214 L2,262 M24,214 L24,262" stroke="${K.SKD}" stroke-width="5" stroke-linecap="round"/>`:`<path d="M-30,170 Q-14,160 2,172 M-4,166 Q14,156 30,172" fill="none" stroke="${K.OL}" stroke-width="5" stroke-linecap="round"/>`)+
        `<ellipse cx="-16" cy="196" rx="12" ry="8" fill="#fff" opacity=".28"/>`+
      `</g></g>`;
-  if(o.sleeve){ s+=`<g transform="rotate(${f(a1)})"><path d="M-66,-10 C-80,30 -76,62 -70,86 L62,86 C68,56 70,24 60,-10 C46,-62 -54,-62 -66,-10Z" fill="#1F1F22" stroke="${K.OL}" stroke-width="7" stroke-linejoin="round"/><path d="M-70,74 L62,74" stroke="#4A4B50" stroke-width="5"/></g>`; }
+  if(o.sleeve){ s+=`<g transform="rotate(${f(a1)})"><path d="M-66,-10 C-80,30 -76,62 -70,86 L62,86 C68,56 70,24 60,-10 C46,-62 -54,-62 -66,-10Z" fill="${o.sleeveCol||'#1F1F22'}" stroke="${K.OL}" stroke-width="7" stroke-linejoin="round"/><path d="M-70,74 L62,74" stroke="${o.sleeveLine||'#4A4B50'}" stroke-width="5"/></g>`; }
   if(o.glow){ s+=`<g transform="rotate(${f(a1)})"><circle cx="-30" cy="105" r="${f(70+o.glow*20)}" fill="none" stroke="${K.YL}" stroke-width="8" opacity="${f(0.8*(1-o.glow))}"/></g>`; }
   return s;
 }
@@ -135,13 +135,18 @@ function hero(o){
       `<path d="M-48,-16 Q0,30 48,-16" fill="none" stroke="#4A4B50" stroke-width="7"/>`+
       `<path d="M-40,250 L90,120 M-10,300 L120,170 M30,330 L120,240" stroke="#55575C" stroke-width="12" stroke-linecap="round" opacity=".8"/>`+
       `<path d="M-100,180 Q-50,206 -6,186 M100,180 Q50,206 6,186" fill="none" stroke="#38393D" stroke-width="5" stroke-linecap="round"/>`;
+  } else if(window.KAOS&&window.KAOS.lengan){
+    body+=`<g transform="scale(${f(pw)},1)"><path d="M-150,40 C-162,112 -150,192 -130,252 L-124,434 L124,434 L130,252 C150,192 162,112 150,40 C128,8 92,-8 48,-18 Q0,26 -48,-18 C-92,-8 -128,8 -150,40Z" fill="url(#tank)" stroke="${K.OL}" stroke-width="7.5" stroke-linejoin="round"/>`+
+      `<path d="M-48,-16 Q0,30 48,-16" fill="none" stroke="${window.KAOS.c}" stroke-width="9"/>`+
+      `<path d="M-108,178 Q-56,210 -8,182 M108,178 Q56,210 8,182" fill="none" stroke="${window.KAOS.c}" stroke-width="6" stroke-linecap="round" opacity=".7"/>`+kaosMotif()+`</g>`;
   } else {
   body+=`<g transform="scale(${f(pw)},1)"><path d="M-100,24 L-62,16 Q0,124 62,16 L100,24 C104,96 128,150 133,210 C127,300 121,360 123,432 L-123,432 C-121,360 -127,300 -133,210 C-128,150 -104,96 -100,24Z" fill="url(#tank)" stroke="${K.OL}" stroke-width="7.5" stroke-linejoin="round"/>`+
-    `<path d="M-108,178 Q-56,210 -8,182 M108,178 Q56,210 8,182" fill="none" stroke="${K.RDD}" stroke-width="6" stroke-linecap="round"/>`+
-    `<path d="M-84,60 Q-90,120 -112,160" fill="none" stroke="#F77A62" stroke-width="7" stroke-linecap="round" opacity=".7"/>`+
-    `<path d="M-14,262 h28 v26 h26 v28 h-26 v26 h-28 v-26 h-26 v-28 h26Z" fill="${K.YL}" stroke="${K.OL}" stroke-width="6" stroke-linejoin="round"/></g>`;
+    `<path d="M-108,178 Q-56,210 -8,182 M108,178 Q56,210 8,182" fill="none" stroke="${(window.KAOS||{}).c||K.RDD}" stroke-width="6" stroke-linecap="round"/>`+
+    `<path d="M-84,60 Q-90,120 -112,160" fill="none" stroke="${(window.KAOS||{}).hi||'#F77A62'}" stroke-width="7" stroke-linecap="round" opacity=".7"/>`+
+    (window.KAOS?kaosMotif():`<path d="M-14,262 h28 v26 h26 v28 h-26 v26 h-28 v-26 h-26 v-28 h26Z" fill="${K.YL}" stroke="${K.OL}" stroke-width="6" stroke-linejoin="round"/>`)+`</g>`;
   }
-  const armO=(side)=>({hoodie:o.outfit==='hoodie',sleeve:o.outfit==='run',watch:(o.outfit==='run'||o.outfit==='hoodie')&&side<0,palm:side<0?o.palmL:o.palmR,flex:o.flex||0,hold:side<0?o.holdL:o.holdR,holdRot:side<0?o.holdRotL:o.holdRotR,glow:o.armGlow});
+  const KL=!o.outfit&&window.KAOS&&window.KAOS.lengan;
+  const armO=(side)=>({hoodie:o.outfit==='hoodie',sleeve:o.outfit==='run'||KL,sleeveCol:KL?window.KAOS.a:null,sleeveLine:KL?window.KAOS.c:null,watch:(o.outfit==='run'||o.outfit==='hoodie')&&side<0,palm:side<0?o.palmL:o.palmR,flex:o.flex||0,hold:side<0?o.holdL:o.holdR,holdRot:side<0?o.holdRotL:o.holdRotR,glow:o.armGlow});
   const aL=arm(o.a1L??8,o.a2L??-6,armO(-1)), aR=arm(o.a1R??8,o.a2R??-6,armO(1));
   const armL=`<g transform="translate(-138,48)">${aL}</g>`, armR=`<g transform="translate(138,48) scale(-1,1)">${aR}</g>`;
   const back=o.armsBack?armL+armR:'', front=o.armsBack?'':armL+armR;
@@ -192,4 +197,16 @@ function balloon(txt='EGO',r=110,t=0){
 function sparkle(r,col=K.YL){return `<path d="M0,${-r} Q${r*0.18},${-r*0.18} ${r},0 Q${r*0.18},${r*0.18} 0,${r} Q${-r*0.18},${r*0.18} ${-r},0 Q${-r*0.18},${-r*0.18} 0,${-r}Z" fill="${col}" stroke="${K.OL}" stroke-width="4"/>`;}
 function sweatDrops(t,period=1.1){
   let s='';[[-150,-260,0],[150,-230,0.5]].forEach(([x,y,ph])=>{const p=((t/period+ph)%1);s+=`<path transform="translate(${x+(x<0?-1:1)*p*30},${y+p*90}) scale(${f(1-p*0.4)})" d="M0,-22 C10,-6 16,4 16,12 A16,16 0 0 1 -16,12 C-16,4 -10,-6 0,-22Z" fill="#8FD3F4" stroke="${K.OL}" stroke-width="5" opacity="${f(1-p)}"/>`});return s;
+}
+
+// motif dada kaos Bangfit (window.KAOS.motif): plus | petir | bintang | garis | angka | hati | lingkar
+function kaosMotif(){const k=window.KAOS||{},L=k.logo||K.YL,O=K.OL;
+  switch(k.motif){
+  case 'petir':return `<path d="M12,228 L-30,300 L-2,300 L-16,356 L34,276 L6,276 L22,228Z" fill="${L}" stroke="${O}" stroke-width="6" stroke-linejoin="round"/>`;
+  case 'bintang':return `<path d="M0,236 L17,276 L60,279 L27,306 L38,348 L0,325 L-38,348 L-27,306 L-60,279 L-17,276Z" fill="${L}" stroke="${O}" stroke-width="6" stroke-linejoin="round"/>`;
+  case 'garis':return `<path d="M-128,250 L128,250 L130,282 L-130,282Z M-126,300 L126,300 L126,320 L-126,320Z" fill="${L}" stroke="${O}" stroke-width="5" stroke-linejoin="round"/>`;
+  case 'angka':return `<text x="0" y="330" text-anchor="middle" font-family="LG" font-size="104" fill="${L}" stroke="${O}" stroke-width="6" paint-order="stroke">${k.angka||'90'}</text>`;
+  case 'hati':return `<path d="M0,348 C-56,308 -62,262 -32,252 C-14,246 -4,258 0,268 C4,258 14,246 32,252 C62,262 56,308 0,348Z" fill="${L}" stroke="${O}" stroke-width="6" stroke-linejoin="round"/>`;
+  case 'lingkar':return `<circle cy="296" r="50" fill="${L}" stroke="${O}" stroke-width="6"/><text y="316" text-anchor="middle" font-family="LG" font-size="52" fill="${O}">LF</text>`;
+  default:return `<path d="M-14,262 h28 v26 h26 v28 h-26 v26 h-28 v-26 h-26 v-28 h26Z" fill="${L}" stroke="${O}" stroke-width="6" stroke-linejoin="round"/>`;}
 }
