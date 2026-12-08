@@ -167,6 +167,7 @@ async function loop() {
 
 async function claude(dir, prompt, label, alat = ['Read', 'Write', 'Edit', 'Glob', 'Grep']) {
   log('claude:', label);
+  prompt = require('./otak.js').pasang(dir, prompt, label, log);   // brain konten (hook/thumbnail/copy), lihat otak.js
   const r = await run(CLAUDE, ['-p', '--permission-mode', 'acceptEdits', '--allowedTools', ...alat, '--output-format', 'text'],
     { cwd: dir, input: prompt, timeout: 25 * 60e3 });
   fs.writeFileSync(path.join(dir, `claude_${label}.log`), r.out + '\n---\n' + r.err);
@@ -392,7 +393,7 @@ async function proses(tg) {
       await claude(dir, `Baca bahan.md bagian "Narasi sumber" (transkrip Whisper, ada timestamp). Tulis file naskah.txt berisi kalimat narasi itu PERSIS SAMA urutan dan kata-katanya, ` +
         `tanpa timestamp dan tanpa baris "bahasa:". Yang BOLEH diubah cuma salah dengar/salah ketik transkrip yang jelas (misal "Jim" -> "gym", "ototlo" -> "otot lo", "Plisthenik" -> "calisthenic") dan tanda baca. ` +
         `JANGAN menambah, mengurangi, menyusun ulang, atau mengganti gaya kalimat. Angka tulis pakai huruf kalau dibaca (misal "1-5" -> "satu sampai lima"). ` +
-        `Emosi suara yang dipilih user = ${E.naskah} Sesuaikan TANDA BACA saja dengan emosi itu (titik / tanda seru / koma), kata-katanya tetap. Jangan pakai "..." (bikin jeda panjang). Hanya tulis naskah.txt.`, 'naskah');
+        `Emosi suara yang dipilih user = ${E.naskah} Sesuaikan TANDA BACA saja dengan emosi itu (titik / tanda seru / koma), kata-katanya tetap. Jangan pakai "..." (bikin jeda panjang). Hanya tulis naskah.txt.`, 'persis');
     } else {
       await lapor(id, 'proses', 'Claude nulis naskah');
       await claude(dir, `Baca PANDUAN.md (bagian naskah.txt) dan bahan.md. Narasi sumber adalah video orang lain dari ${nar.url}. ` +
@@ -486,7 +487,7 @@ async function proses(tg) {
     if (!r.ok) throw new Error('upload gagal ' + n);
   }
   const resep = path.join(KIT, 'hasil', nama); fs.mkdirSync(resep, { recursive: true });
-  for (const f of ['vids.js', 'keys.json', 'thumb.js', 'meta.json', 'naskah.txt', 'words.js', 'bahan.md', 'audio.json', 'earshot.txt', 'earshot.json']) if (fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(dir, f), path.join(resep, f));
+  for (const f of ['vids.js', 'keys.json', 'thumb.js', 'meta.json', 'naskah.txt', 'words.js', 'bahan.md', 'audio.json', 'earshot.txt', 'earshot.json', 'otak.md']) if (fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(dir, f), path.join(resep, f));
   fs.rmSync(frames, { recursive: true, force: true });
   await lapor(id, 'siap', 'selesai', { hasil: nama, pesan: meta.judul || '' });
   log('== selesai', id, '->', nama);

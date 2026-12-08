@@ -173,7 +173,7 @@ async function prosesIklan(tg, H) {
     if (!r.ok) throw new Error('upload gagal ' + n);
   }
   const resep = path.join(KIT, 'hasil', nama); fs.mkdirSync(resep, { recursive: true });
-  for (const f of ['vids.js', 'keys.json', 'thumb.js', 'meta.json', 'naskah.txt', 'vo.json', 'segmen.txt', 'words.js', 'bahan.md', 'audio.json', 'earshot.txt', 'iklan.json', 'latar.json']) if (fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(dir, f), path.join(resep, f));
+  for (const f of ['vids.js', 'keys.json', 'thumb.js', 'meta.json', 'naskah.txt', 'vo.json', 'segmen.txt', 'words.js', 'bahan.md', 'audio.json', 'earshot.txt', 'iklan.json', 'latar.json', 'otak.md']) if (fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(dir, f), path.join(resep, f));
   for (const d of ['frames', 'hal', 'aset']) fs.rmSync(path.join(dir, d), { recursive: true, force: true });
   await lapor(id, 'siap', 'selesai', { hasil: nama, pesan: `${I.kode} ${I.funnel} · ${meta.judul || I.judul}` });
   log('== iklan selesai', id, '->', nama);

@@ -437,7 +437,7 @@ async function prosesSlide(tg, H) {
     if (!r.ok) throw new Error('upload gagal ' + n);
   }
   const resep = path.join(H.KIT, 'hasil', nama); fs.mkdirSync(resep, { recursive: true });
-  for (const f of ['slides.json', 'caption.txt', 'bahan.md', 'pilih.json', 'sumber_status.txt']) if (fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(dir, f), path.join(resep, f));
+  for (const f of ['slides.json', 'caption.txt', 'bahan.md', 'pilih.json', 'sumber_status.txt', 'otak.md']) if (fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(dir, f), path.join(resep, f));
   await lapor(id, 'siap', 'selesai', { hasil: nama, pesan: J.judul || nama });
   log('== selesai', id, '->', nama);
 }

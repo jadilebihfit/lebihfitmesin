@@ -40,7 +40,7 @@ Gaya visual tetap gaya @lebihfit (baca `PANDUAN.md`: background gym kartun, judu
 - Pakai `until` biar elemen lama hilang sebelum elemen baru muncul di posisi yang sama.
 
 ## File yang kamu tulis
-`vids.js`, `keys.json`, `thumb.js` (format sama dengan PANDUAN.md; thumbnail iklan: l1 = hook, l2 = janji/harga), `meta.json` (`{"slug":"...","judul":"<hook singkat>","musik":null}`).
+`vids.js`, `keys.json`, `thumb.js` (format sama dengan PANDUAN.md; thumbnail iklan: l1 + l2 = satu hook yang nyambung; harga hanya di BOF), `meta.json` (`{"slug":"...","judul":"<hook singkat>","musik":null}`).
 
 ## Background & kaos (otomatis, jangan diatur manual)
 Background tiap scene dipilih OTOMATIS dari kata yang diucapkan di scene itu (rumah/home workout, dapur, warteg, RM padang, meja makan, kafe, mall, resto, kantor, pasar, minimarket, 4 jenis gym) — lihat `latar.js`. Kaos Bangfit juga otomatis beda tiap video. Jadi tema scene (`dark`/`teal`/`cream`/...) cukup buat warna; jangan gambar background sendiri dan jangan override warna kaos Bangfit.
