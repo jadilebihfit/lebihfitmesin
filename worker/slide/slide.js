@@ -81,7 +81,7 @@ function kunci() {
   const isi = v => (typeof v === 'string' && v.trim() && !/^isi|^<|xxx/i.test(v.trim())) ? v.trim() : '';
   return { pexels: isi(process.env.PEXELS_API_KEY || k.pexels), openai: isi(process.env.OPENAI_API_KEY || k.openai), gemini: isi(process.env.GEMINI_API_KEY || k.gemini),
     openaiModel: k.openaiModel || 'gpt-image-2', geminiModel: k.geminiModel || 'gemini-3.1-flash-image', urutanAI: k.urutanAI || 'gemini', maxAI: +k.maxAI >= 0 ? +k.maxAI : 3,
-    latar: ['lebihfit', 'foto'].includes(k.latar) ? k.latar : 'lebihfit' };   // lebihfit = gym kartun + Bangfit (gaya video), foto = AI/Pexels/museum
+    latar: LATAR_PAKSA || (['lebihfit', 'foto'].includes(k.latar) ? k.latar : 'lebihfit') };   // lebihfit = gym kartun + Bangfit (gaya video), foto = AI/Pexels/museum
 }
 
 // ---------- background gaya video @lebihfit: gym kartun di-blur + Bangfit ----------
@@ -265,7 +265,9 @@ function cekData(J, mau) {
 }
 const baca = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 
+let LATAR_PAKSA = null;   // project selain LEBIHFIT: background Bangfit nggak cocok -> foto/AI
 async function prosesSlide(tg, H) {
+  LATAR_PAKSA = tg.brand && tg.brand.id && tg.brand.id !== 'lebihfit' ? 'foto' : null;
   const { claude, lapor, log } = H;
   const id = tg.id, dir = path.join(H.KERJA, id), quotes = tg.jenis === 'quotes';
   const mau = quotes ? 1 : (+tg.slide > 0 ? +tg.slide : 0);

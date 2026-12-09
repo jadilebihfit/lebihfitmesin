@@ -1,4 +1,4 @@
-# LEBIHFIT Studio buat Synology Container Manager
+# DarDerDor Studio (dulu LEBIHFIT Studio) buat Synology Container Manager
 # Isi: Node 20 (web + render), Python (yt-dlp, faster-whisper), ffmpeg, Chromium (render frame)
 FROM node:20-bookworm-slim
 

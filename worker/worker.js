@@ -165,9 +165,22 @@ async function loop() {
   }
 }
 
+// PROJECT (DarDerDor Studio): brain + aturan PANDUAN SAMA buat semua project, MEMORY beda per project (tg.brand.memory = 00_LEBIHFIT/project/<id>/MEMORY.md)
+let BRAND = null;
+function pasangProject(dir, prompt) {
+  if (!BRAND || !BRAND.id) return prompt;
+  try { fs.writeFileSync(path.join(dir, 'MEMORY.md'), BRAND.memory || '(memory project masih kosong)'); } catch {}
+  if (BRAND.id === 'lebihfit') return 'MEMORY PROJECT: baca juga MEMORY.md (memory project LEBIHFIT).\n\n' + prompt;
+  try { if (fs.existsSync(path.join(dir, 'brain', 'produk.md'))) fs.writeFileSync(path.join(dir, 'brain', 'produk.md'), `produk.md LEBIHFIT TIDAK berlaku buat project ini. Fakta brand/produk ada di MEMORY.md (project ${BRAND.nama}).\n`); } catch {}
+  return `PROJECT: konten ini buat brand "${BRAND.nama}"${BRAND.akun ? ' (' + BRAND.akun + ')' : ''}, BUKAN @lebihfit. ` +
+    'WAJIB baca MEMORY.md dulu: fakta brand, produk, penonton, gaya bahasa, visual, CTA, dan larangan ambil dari situ. ' +
+    'Brain (hook/thumbnail/copy) dan aturan teknis PANDUAN tetap dipakai, TAPI semua yang nyebut LEBIHFIT, @lebihfit, Bangfit, produk "Diet Hemat & Gym Pintar", atau tema diet/gym di PANDUAN/brain/contoh diganti sesuai MEMORY.md. ' +
+    'Jangan nyebut LEBIHFIT di naskah, judul, caption, teks layar, atau thumbnail. Kalau PANDUAN nyuruh pakai maskot Bangfit dan MEMORY.md nggak nyebut maskot itu, jangan pakai Bangfit (pakai visual lain dari PANDUAN).\n\n' + prompt;
+}
 async function claude(dir, prompt, label, alat = ['Read', 'Write', 'Edit', 'Glob', 'Grep']) {
   log('claude:', label);
   prompt = require('./otak.js').pasang(dir, prompt, label, log);   // brain konten (hook/thumbnail/copy), lihat otak.js
+  prompt = pasangProject(dir, prompt);
   const r = await run(CLAUDE, ['-p', '--permission-mode', 'acceptEdits', '--allowedTools', ...alat, '--output-format', 'text'],
     { cwd: dir, input: prompt, timeout: 25 * 60e3 });
   fs.writeFileSync(path.join(dir, `claude_${label}.log`), r.out + '\n---\n' + r.err);
@@ -347,6 +360,7 @@ function susunMix(frames, vo, bg, sfx, dur, M = MIX) {
 }
 
 async function proses(tg) {
+  BRAND = tg.brand || null; if (BRAND) log('project:', BRAND.id);
   // carousel / quotes: jalur sendiri (riset jurnal + lukisan + render foto), lihat slide/slide.js
   if (tg.jenis === 'carousel' || tg.jenis === 'quotes') {
     if (sisaGB() < 1) throw new Error(`Disk penuh: sisa ${sisaGB().toFixed(1)} GB di ${path.parse(KERJA).root}`);

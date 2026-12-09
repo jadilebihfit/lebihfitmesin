@@ -1,4 +1,4 @@
-// LEBIHFIT Studio — web lokal buat masukin link (raw + referensi opsional), download pakai yt-dlp, lalu analisis.
+// DarDerDor Studio (dulu LEBIHFIT Studio) — banyak project/brand dalam 1 tools. Web lokal buat masukin link (raw + referensi opsional), download pakai yt-dlp, lalu analisis.
 // Jalankan: node server.js  -> http://localhost:4321
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 const ROOT = path.resolve(__dirname, '..', '..');            // W:\TimACRE_AMARK\00_LEBIHFIT
@@ -15,6 +15,29 @@ const CHAT = require('./chat.js');
 const IKLAN_DIR = path.join(ROOT, 'iklan'), IKLAN_ASET = path.join(IKLAN_DIR, 'aset');   // aset iklan: PDF ebook/kalender/daftar belanja, foto before/after, rekaman tools
 const isIklan = j => j.jenis === 'iklan';
 const TIPE = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg', '.flac': 'audio/flac', '.mov': 'video/quicktime', '.webm': 'video/webm', '.txt': 'text/plain; charset=utf-8' };
+
+// ---------- PROJECT / BRAND (USER 2026-12-09: rebrand jadi DarDerDor Studio, tiap brand punya antrian + output sendiri) ----------
+// studio/brand.json = daftar brand; job.brand = id brand (job lama tanpa brand = lebihfit);
+// output/<folder> & referensi/<file> tetap di folder bersama, brand-nya dicatat di studio/brand_output.json
+//   (kunci "<folder output>" / "referensi/<file>"; tanpa catatan = lebihfit).
+// USER: brain + rules (PANDUAN) SAMA buat semua project, MEMORY beda per project -> 00_LEBIHFIT/project/<id>/MEMORY.md (di luar repo).
+const BRANDF = path.join(__dirname, 'brand.json'), BRAND_OUT = path.join(__dirname, 'brand_output.json'), BRAND0 = 'lebihfit';
+const WARNA = ['#C6F432', '#3DE0F2', '#FF7AB6', '#FFA53D', '#B79CFF', '#FFD93D'];
+let brands = (() => { try { const b = JSON.parse(fs.readFileSync(BRANDF, 'utf8')); if (Array.isArray(b) && b.some(x => x.id === BRAND0)) return b; } catch {}
+  return [{ id: BRAND0, nama: 'LEBIHFIT', akun: '@lebihfit', warna: WARNA[0], dibuat: new Date().toISOString(),
+  }]; })();
+const PROJ = path.join(ROOT, 'project'), memFile = id => path.join(PROJ, id, 'MEMORY.md');
+const bacaMem = id => { try { return fs.readFileSync(memFile(id), 'utf8'); } catch { return ''; } };
+function tulisMem(id, t) { fs.mkdirSync(path.join(PROJ, id), { recursive: true }); fs.writeFileSync(memFile(id), String(t || '').slice(0, 20000)); }
+if (!fs.existsSync(memFile(BRAND0))) try { tulisMem(BRAND0, '# Memory project LEBIHFIT\n\nAkun @lebihfit: konten diet & gym, maskot Bangfit.\nProduk: ebook + tools "Diet Hemat & Gym Pintar" 99rb (detail lengkap di brain/produk.md).\n'); } catch (e) { console.log('memory gagal', e.message); }
+const daftarBrand = () => brands.map(b => ({ ...b, memory: bacaMem(b.id) }));
+const saveBrand = () => fs.writeFileSync(BRANDF, JSON.stringify(brands, null, 1));
+if (!fs.existsSync(BRANDF)) try { saveBrand(); } catch {}
+const pilihBrand = id => brands.some(b => b.id === id) ? id : BRAND0;
+const jb = j => pilihBrand(j.brand);
+const brandInfo = id => { const b = brands.find(x => x.id === id) || brands[0]; return { id: b.id, nama: b.nama, akun: b.akun || '', memory: bacaMem(b.id), memoryFile: 'project/' + b.id + '/MEMORY.md' }; };
+const bacaBO = () => { try { return JSON.parse(fs.readFileSync(BRAND_OUT, 'utf8')); } catch { return {}; } };
+function tagBrand(kunci, brand) { if (!kunci) return; const t = bacaBO(); if (brand === BRAND0) { if (!(kunci in t)) return; delete t[kunci]; } else t[kunci] = brand; fs.writeFileSync(BRAND_OUT, JSON.stringify(t, null, 1)); }
 
 let jobs = []; try { jobs = JSON.parse(fs.readFileSync(JOBS, 'utf8')); } catch {}
 const save = () => fs.writeFileSync(JOBS, JSON.stringify(jobs, null, 1));
@@ -73,6 +96,7 @@ function daftarOutput() {
       L.push({ name: f, thumb: th || null, size: st.size, mtime: st.mtimeMs });
     }
   }
+  const bo = bacaBO(); for (const v of L) v.brand = pilihBrand(bo[v.judul || v.name]);
   return L.sort((a, b) => b.mtime - a.mtime);
 }
 
@@ -131,6 +155,7 @@ function processJob(job) {
     for (const it of job.items) {
       if (it.upload) { it.file = it.upload; await analisa(it, path.join(ROOT, DIRS[it.asal || it.folder])); } else await download(job, it);
       if (it.status === 'siap' && it.kode) fs.appendFileSync(ARSIP, it.kode + '\n');
+      if (it.status === 'siap' && it.folder === 'referensi' && it.file) try { tagBrand('referensi/' + it.file, jb(job)); } catch (e) { console.log('tag referensi gagal', e.message); }
     }
     job.status = job.items.every(i => i.status === 'siap') ? 'siap' : 'sebagian gagal';
     if (job.video) { const nar = job.items.find(i => i.folder === 'raw'); job.video = nar && nar.status === 'siap' ? { status: 'antri' } : { status: 'gagal', pesan: 'narasi gagal didownload/dibaca' }; }
@@ -163,7 +188,7 @@ async function cekAkun(a) {
   const sudah = arsip(), jalan = antriKode(), baru = kode.filter(k => !sudah.has(k) && !jalan.has(k));
   a.total = kode.length; a.baru = baru.length; a.status = 'ok'; a.pesan = baru.length ? `${baru.length} reels baru masuk antrian` : 'Nggak ada reels baru'; savePantau();
   if (baru.length) {
-    const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: `Pantau otomatis @${a.nama}`, status: 'jalan',
+    const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: `Pantau otomatis @${a.nama}`, status: 'jalan', brand: pilihBrand(a.brand),
       items: baru.reverse().map(k => ({ folder: 'referensi', url: `https://www.instagram.com/reel/${k}/`, kode: k, status: 'antri' })) };
     jobs.push(job); save(); processJob(job);
   }
@@ -182,11 +207,12 @@ function listFiles() {
   for (const [k, d] of Object.entries(DIRS)) {
     if (k === 'output') { o.output = daftarOutput().map(v => ({ ...v, frames: false, transkrip: '', audio: false })); continue; }
     const dir = path.join(ROOT, d);
+    const bo = bacaBO();
     o[k] = fs.readdirSync(dir).filter(MEDIA).map(f => {
       const st = fs.statSync(path.join(dir, f)), an = path.join(ANA, path.parse(f).name);
       let transkrip = ''; try { transkrip = fs.readFileSync(path.join(an, 'transkrip.txt'), 'utf8'); } catch {}
       const base = path.parse(f).name, thumb = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => fs.existsSync(path.join(dir, t))) || null;
-      return { name: f, size: st.size, mtime: st.mtimeMs, frames: fs.existsSync(path.join(an, 'frames.jpg')), transkrip, thumb, audio: AUDIO.test(f) };
+      return { name: f, ...(k === 'referensi' ? { brand: pilihBrand(bo['referensi/' + f]) } : {}), size: st.size, mtime: st.mtimeMs, frames: fs.existsSync(path.join(an, 'frames.jpg')), transkrip, thumb, audio: AUDIO.test(f) };
     }).sort((a, b) => b.mtime - a.mtime);
   }
   o.aset = fs.readdirSync(ASET).filter(f => !/\.prompt\.txt$/.test(f)).map(f => {
@@ -243,17 +269,18 @@ function asetIklan() {
   return L;
 }
 function bahan(job) {
-  if (isIklan(job)) return { id: job.id, jenis: 'iklan', iklan: job.iklan, vo: job.vo || null, aset: asetIklan(),
-    outputSebelumnya: daftarOutput().filter(v => v.jenis === 'iklan').reverse().slice(-6).map(v => ({ file: v.judul, thumb: v.thumb })) };
+  const B = jb(job);
+  if (isIklan(job)) return { id: job.id, jenis: 'iklan', brand: brandInfo(B), iklan: job.iklan, vo: job.vo || null, aset: asetIklan(),
+    outputSebelumnya: daftarOutput().filter(v => v.jenis === 'iklan' && v.brand === B).reverse().slice(-6).map(v => ({ file: v.judul, thumb: v.thumb })) };
   const nar = job.items.find(i => i.folder === 'raw');
   const refDir = path.join(ROOT, 'referensi'), outDir = path.join(ROOT, 'output');
   return {
-    id: job.id, catatan: job.catatan, dibuat: job.dibuat, audio: job.audio || null, vo: job.vo || null, jenis: job.jenis || 'video', slide: job.slide || 'auto',
+    id: job.id, brand: brandInfo(B), catatan: job.catatan, dibuat: job.dibuat, audio: job.audio || null, vo: job.vo || null, jenis: job.jenis || 'video', slide: job.slide || 'auto',
     narasi: nar && nar.file ? { ...bacaAnalisis(nar.file), sumber: nar.sumber || (nar.upload ? 'upload' : 'link'), url: nar.url, audio: AUDIO.test(nar.file), folder: nar.asal || 'raw' } : null,
     referensiJob: job.items.filter(i => i.folder === 'referensi' && i.file).map(i => bacaAnalisis(i.file)),
-    referensiSemua: fs.readdirSync(refDir).filter(MEDIA).slice(-12).map(bacaAnalisis),
+    referensiSemua: (bo => fs.readdirSync(refDir).filter(f => MEDIA(f) && pilihBrand(bo['referensi/' + f]) === B))(bacaBO()).slice(-12).map(bacaAnalisis),   // referensi cuma dari project ini
     aset: (job.aset || []).map(a => ({ ...a, jenis: IMG.test(a.file) ? 'gambar' : AUDIO.test(a.file) ? 'audio' : VIDEO.test(a.file) ? 'video' : 'file' })),
-    outputSebelumnya: daftarOutput().reverse().map(v => ({ file: v.judul || v.name, thumb: v.thumb })),
+    outputSebelumnya: daftarOutput().filter(v => v.brand === B).reverse().map(v => ({ file: v.judul || v.name, thumb: v.thumb })),
   };
 }
 const namaAman = n => String(n || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+/, '').slice(-80) || 'file';
@@ -319,7 +346,42 @@ http.createServer((req, res) => {
   if (u.pathname === '/sw.js') return sendFile(req, res, path.join(__dirname, 'app', 'sw.js'), 'text/javascript; charset=utf-8');
   { const m = /^\/app\/([\w.-]+)$/.exec(u.pathname);                  // logo + manifest aplikasi HP
     if (m) return sendFile(req, res, path.join(__dirname, 'app', m[1]), { png: 'image/png', svg: 'image/svg+xml', webmanifest: 'application/manifest+json' }[m[1].split('.').pop()] || 'application/octet-stream'); }
-  if (u.pathname === '/api/jobs') return json([...jobs.filter(j => !isIklan(j)).slice(-30), ...jobs.filter(isIklan)].reverse());
+  if (u.pathname === '/api/jobs') { return json(jobs.filter(j => isIklan(j) || [...jobs].reverse().filter(x => !isIklan(x) && jb(x) === jb(j)).indexOf(j) < 30).map(j => ({ ...j, brand: jb(j) })).reverse()); }
+  if (u.pathname === '/api/brand' && req.method === 'GET') return json({ list: daftarBrand(), warna: WARNA });
+  if (u.pathname === '/api/brand' && req.method === 'POST') {          // project/brand: tambah / ubah / hapus / pindahin folder output
+    let b = ''; req.on('data', d => b += d); req.on('end', () => {
+      let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
+      const isi = x => ({ nama: String(x.nama || '').trim().slice(0, 40), akun: String(x.akun || '').trim().slice(0, 60), warna: /^#[0-9a-f]{6}$/i.test(x.warna || '') ? String(x.warna).toUpperCase() :   // USER: warna bebas (kode hex / color picker)
+      (WARNA.find(w => !brands.some(b => b.warna === w)) || WARNA[brands.length % WARNA.length]) });
+      if (d.aksi === 'tambah') {
+        const v = isi(d); if (!v.nama) return json({ error: 'Nama project wajib diisi' }, 400);
+        let id = v.nama.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'brand', i = 2; const id0 = id;
+        while (brands.some(x => x.id === id)) id = id0 + '-' + i++;
+        brands.push({ id, ...v, dibuat: new Date().toISOString() }); saveBrand();
+        tulisMem(id, d.memory != null && String(d.memory).trim() ? d.memory : `# Memory project ${v.nama}\n\nAkun: ${v.akun || '-'}\n\n(Tulis di sini: brand ini jualan apa, penontonnya siapa, gaya bahasa, warna/visual, larangan, link bio/CTA.)\n`);
+        return json({ ok: 1, id, list: daftarBrand() });
+      }
+      const br = brands.find(x => x.id === d.id); if (!br) return json({ error: 'Project nggak ada' }, 404);
+      if (d.aksi === 'ubah') { const v = isi({ ...br, ...d, warna: /^#[0-9a-f]{6}$/i.test(d.warna || '') ? d.warna : br.warna }); if (!v.nama) return json({ error: 'Nama project wajib diisi' }, 400); Object.assign(br, v); saveBrand(); if (d.memory != null) tulisMem(br.id, d.memory); return json({ ok: 1, list: daftarBrand() }); }
+      if (d.aksi === 'hapus') {
+        if (br.id === BRAND0) return json({ error: 'Project utama nggak bisa dihapus' }, 400);
+        const nj = jobs.filter(j => jb(j) === br.id).length, no = daftarOutput().filter(v => v.brand === br.id).length;
+        if (nj || no) return json({ error: `Masih ada ${nj} antrian + ${no} output di project ini. Hapus / pindahin dulu.` }, 409);
+        brands = brands.filter(x => x !== br); saveBrand();
+        if (pantau.akun.some(a => a.brand === br.id)) { pantau.akun = pantau.akun.filter(a => a.brand !== br.id); savePantau(); }   // akun pantau project ini ikut berhenti
+        return json({ ok: 1, list: daftarBrand() });   // memory project/<id> sengaja nggak dihapus (arsip)
+      }
+      if (d.aksi === 'pindah' && d.ref) {   // pindahin 1 video referensi ke project lain
+        const f = path.basename(String(d.ref)); if (!fs.existsSync(path.join(ROOT, 'referensi', f))) return json({ error: 'File nggak ketemu' }, 404);
+        tagBrand('referensi/' + f, br.id); return json({ ok: 1 });
+      }
+      if (d.aksi === 'pindah') {          // pindahin 1 folder output ke project lain (file nggak dipindah, cuma catatan)
+        const j = path.basename(String(d.judul || '')); if (!j || !fs.existsSync(path.join(ROOT, 'output', j))) return json({ error: 'Folder nggak ketemu' }, 404);
+        tagBrand(j, br.id); return json({ ok: 1 });
+      }
+      json({ error: 'aksi nggak dikenal' }, 400);
+    }); return;
+  }
   if (u.pathname === '/api/open' && req.method === 'POST') { if (process.platform === 'win32') spawn('explorer.exe', [ROOT], { detached: true }); return json({ ok: process.platform === 'win32' ? 1 : 0 }); }
   if (u.pathname === '/api/izin') { const o = {}; for (const d of [ROOT, ...Object.values(DIRS).map(x => path.join(ROOT, x))]) { try { const st = fs.statSync(d); o[d] = { uid: st.uid, gid: st.gid, mode: (st.mode & 0o777).toString(8), isi: fs.readdirSync(d).slice(0, 5).map(f => { const t = fs.statSync(path.join(d, f)); return [f, t.uid, t.gid, (t.mode & 0o777).toString(8)]; }) }; } catch (e) { o[d] = String(e); } } return json(o); }
   if (u.pathname === '/api/restart' && req.method === 'POST') { json({ ok: 1 }); return setTimeout(() => process.exit(0), 300); }   // Docker restart: unless-stopped -> jalan lagi pakai kode terbaru
@@ -328,7 +390,7 @@ http.createServer((req, res) => {
     let b = ''; req.on('data', d => b += d); req.on('end', () => {
       let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
       const nama = String(d.nama || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').split(/[/?]/)[0].toLowerCase();
-      if (d.aksi === 'tambah') { if (!/^[a-z0-9._]{1,30}$/.test(nama)) return json({ error: 'Nama akun IG nggak valid' }, 400); if (!pantau.akun.some(a => a.nama === nama)) pantau.akun.push({ nama }); savePantau(); }
+      if (d.aksi === 'tambah') { if (!/^[a-z0-9._]{1,30}$/.test(nama)) return json({ error: 'Nama akun IG nggak valid' }, 400); if (!pantau.akun.some(a => a.nama === nama)) pantau.akun.push({ nama, brand: pilihBrand(d.brand) }); savePantau(); }
       else if (d.aksi === 'hapus') { pantau.akun = pantau.akun.filter(a => a.nama !== nama); savePantau(); }
       else if (d.aksi === 'cek') cekSemua(true);
       else if (d.aksi === 'interval') { const h = +d.jam; if (h >= 1 && h <= 168) { pantau.intervalJam = h; savePantau(); } }
@@ -365,6 +427,7 @@ http.createServer((req, res) => {
       let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
       const j = jobs.find(j => j.id === d.id); if (!j || !j.video) return json({ error: 'job nggak ada' }, 404);
       j.video = { ...j.video, status: d.status || j.video.status, tahap: d.tahap || '', pesan: d.pesan || '', hasil: d.hasil || j.video.hasil };
+      if (d.hasil && jb(j) !== BRAND0) try { tagBrand(path.basename(String(d.hasil)), jb(j)); } catch (e) { console.log('tag brand gagal', e.message); }
       pekerja.terakhir = Date.now(); save(); json({ ok: 1 });
     }); return;
   }
@@ -403,11 +466,11 @@ http.createServer((req, res) => {
       const jenis = ['carousel', 'quotes'].includes(d.jenis) ? d.jenis : 'video';
       if (jenis !== 'video') {   // carousel/quotes dari file yang udah ada: isinya dari transkrip file itu
         const n = Math.round(+d.slide), slide = jenis === 'quotes' ? 1 : n >= 3 && n <= 15 ? n : 'auto';
-        const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan', jenis, slide,
+        const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), brand: pilihBrand(d.brand), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan', jenis, slide,
           video: { status: 'menunggu bahan' }, aset: [], items: [{ folder: 'raw', asal, url: url || (asal + '/' + file), upload: file, pakaiAda: true, sumber: 'link', status: 'antri' }] };
         jobs.push(job); save(); tulisBrief(job); processJob(job); return json(job);
       }
-      const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
+      const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), brand: pilihBrand(d.brand), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
         video: { status: 'menunggu bahan' }, aset: [],
         items: [{ folder: 'raw', asal, url: url || (asal + '/' + file), upload: file, pakaiAda: true, ...pilihSuara(d.suara, dariLink ? 'link' : 'upload'), status: 'antri' }] };
       job.audio = pilihAudio(d.audio, job.items[0].suara); job.vo = pilihVO(d.vo, job.items[0].suara);
@@ -418,7 +481,7 @@ http.createServer((req, res) => {
   if (u.pathname === '/api/iklan' && req.method === 'POST') {          // antrian ADS: impor script dari Google Doc / jalankan yang ditahan / hapus batch
     let b = ''; req.on('data', d => b += d); req.on('end', async () => {
       let d; try { d = JSON.parse(b); } catch { return json({ error: 'data rusak' }, 400); }
-      const ads = jobs.filter(isIklan);
+      const B = pilihBrand(d.brand), ads = jobs.filter(j => isIklan(j) && jb(j) === B);   // antrian ads per project
       if (d.aksi === 'impor') {
         let txt = String(d.teks || '');
         if (!txt) {
@@ -436,7 +499,7 @@ http.createServer((req, res) => {
             if (JSON.stringify(ada.iklan.baris) === JSON.stringify(s.baris)) { lewat++; continue; }   // script sama -> biarin (hasil lama tetap)
             ada.iklan = { ...s, urut: k }; ada.video = { status: tahan.has(s.funnel) ? 'tahan' : 'antri', pesan: 'script berubah' }; ganti++; continue;
           }
-          jobs.push({ id: Date.now().toString(36) + k.toString(36).padStart(2, '0'), dibuat: new Date().toISOString(), jenis: 'iklan', antrian: 'ads', status: 'siap', items: [], aset: [],
+          jobs.push({ id: Date.now().toString(36) + k.toString(36).padStart(2, '0'), dibuat: new Date().toISOString(), brand: B, jenis: 'iklan', antrian: 'ads', status: 'siap', items: [], aset: [],
             catatan: s.kode + ' ' + s.funnel + ' · ' + s.judul, iklan: { ...s, urut: k }, video: { status: tahan.has(s.funnel) ? 'tahan' : 'antri', ...(tahan.has(s.funnel) ? { pesan: 'nunggu rekaman tools' } : {}) } });
           baru++;
         }
@@ -451,7 +514,7 @@ http.createServer((req, res) => {
         save(); return json({ ok: 1, n });
       }
       if (d.aksi === 'ulangGagal') { let n = 0; for (const j of ads) if (j.video.status === 'gagal') { j.video = { status: 'antri', pesan: 'diulang' }; n++; } save(); return json({ ok: 1, n }); }
-      if (d.aksi === 'hapusSemua') { const n = ads.filter(j => !/proses/.test(j.video.status)).length; jobs = jobs.filter(j => !isIklan(j) || /proses/.test(j.video.status)); save(); return json({ ok: 1, n }); }
+      if (d.aksi === 'hapusSemua') { const n = ads.filter(j => !/proses/.test(j.video.status)).length; jobs = jobs.filter(j => !ads.includes(j) || /proses/.test(j.video.status)); save(); return json({ ok: 1, n }); }
       json({ error: 'aksi nggak dikenal' }, 400);
     }); return;
   }
@@ -509,11 +572,11 @@ http.createServer((req, res) => {
       if (jenis !== 'video') {
         if (up || !isUrl(raw)) return json({ error: 'Carousel/quotes butuh link.' }, 400);
         const n = Math.round(+d.slide), slide = jenis === 'quotes' ? 1 : n >= 3 && n <= 15 ? n : 'auto';
-        const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan', jenis, slide,
+        const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), brand: pilihBrand(d.brand), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan', jenis, slide,
           video: { status: 'menunggu bahan' }, aset: [], items: [{ folder: 'raw', url: raw, sumber: 'link', status: 'antri' }] };
         jobs.push(job); save(); tulisBrief(job); processJob(job); return json(job);
       }
-      const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
+      const job = { id: Date.now().toString(36), dibuat: new Date().toISOString(), brand: pilihBrand(d.brand), catatan: String(d.catatan || '').slice(0, 4000), status: 'jalan',
         video: { status: 'menunggu bahan' }, aset, items: [up ? { folder: 'raw', url: 'upload: ' + up, upload: up, ...pilihSuara(d.suara, 'upload'), status: 'antri' } : { folder: 'raw', url: raw, ...pilihSuara(d.suara, 'link'), status: 'antri' }, ...refs.map(r => ({ folder: 'referensi', url: r, status: 'antri' }))] };
       job.audio = pilihAudio(d.audio, job.items[0].suara); job.vo = pilihVO(d.vo, job.items[0].suara);
       jobs.push(job); save(); tulisBrief(job); processJob(job); json(job);
@@ -526,7 +589,7 @@ http.createServer((req, res) => {
   m = /^\/frames\/(.+)$/.exec(u.pathname);
   if (m) { const f = safeJoin(ANA, path.join(path.parse(decodeURIComponent(m[1])).name, 'frames.jpg')); return f ? sendFile(req, res, f, 'image/jpeg') : (res.writeHead(400), res.end()); }
   res.writeHead(404); res.end('404');
-}).listen(PORT, HOST, () => console.log(`LEBIHFIT Studio jalan: http://localhost:${PORT}\nFolder: ${ROOT}`));
+}).listen(PORT, HOST, () => console.log(`DarDerDor Studio jalan: http://localhost:${PORT}\nFolder: ${ROOT}`));
 
 // di NAS/Docker: pastikan downloader terbaru + gallery-dl terpasang (situs sering ganti format)
 if (process.platform !== 'win32') run(PY, ['-m', 'pip', 'install', '-q', '-U', '--break-system-packages', 'yt-dlp[default,curl-cffi]', 'gallery-dl']).then(r => console.log('pip update selesai', r.code));

@@ -37,3 +37,6 @@ worker/kunci.json
 studio/chat.json
 studio/chat_arsip_*.json
 studio/chat_files/
+
+studio/brand.json
+studio/brand_output.json

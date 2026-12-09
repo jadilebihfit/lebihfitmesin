@@ -1,4 +1,4 @@
-' LEBIHFIT Studio launcher: nyalain server diam-diam (tanpa jendela terminal) kalau belum jalan, lalu buka web-nya.
+' DarDerDor Studio (dulu LEBIHFIT Studio) launcher: nyalain server diam-diam (tanpa jendela terminal) kalau belum jalan, lalu buka web-nya.
 Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")
 dir = fso.GetParentFolderName(WScript.ScriptFullName)

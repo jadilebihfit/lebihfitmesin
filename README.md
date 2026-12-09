@@ -1,4 +1,12 @@
-# LEBIHFIT Studio + Kit video @lebihfit (Bangfit)
+# DarDerDor Studio (dulu LEBIHFIT Studio) + Kit video @lebihfit (Bangfit)
+
+## Project / brand
+Studio sekarang bisa isi beberapa project (brand). Ganti project lewat tombol nama brand di kiri atas (atau klik avatar di beranda), bikin baru lewat "＋ Project baru".
+- Dipisah per project: antrian organik, antrian ads, output (organik + iklan), referensi, akun Pantau IG.
+- Dipakai bareng semua project: raw, aset, chat, brain (`00_LEBIHFIT/brain`) dan aturan PANDUAN.
+- Memory tiap project: `00_LEBIHFIT/project/<id>/MEMORY.md` (diisi dari form project, dibaca Claude tiap bikin konten). Project selain LEBIHFIT nggak pakai `brain/produk.md` dan Bangfit.
+- Data: `studio/brand.json` (daftar project), `studio/brand_output.json` (folder output / file referensi -> project; tanpa catatan = lebihfit), field `brand` di `studio/jobs.json`. Semuanya gitignored.
+- Folder output/referensi tetap satu folder fisik; pindah project = ganti catatan (menu "Pindah ke project lain" di detail folder / kartu referensi).
 
 Tools buat konten short @lebihfit:
 1. **Studio (web)**: tempel link TikTok / Instagram / YouTube Shorts, lalu video didownload ke `raw/`, link referensi opsional ke `referensi/`, dan tiap video otomatis "dibaca" (transkrip Whisper + 6 frame + judul/caption).

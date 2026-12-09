@@ -1,7 +1,7 @@
 {
- "name": "LEBIHFIT Studio",
- "short_name": "LEBIHFIT",
- "description": "Kirim link, jadi video @lebihfit",
+ "name": "DarDerDor Studio",
+ "short_name": "DarDerDor",
+ "description": "Studio konten multi-brand: kirim link, jadi video",
  "start_url": "/",
  "scope": "/",
  "display": "standalone",
