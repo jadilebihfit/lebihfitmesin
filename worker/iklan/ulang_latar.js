@@ -18,7 +18,8 @@ function daftar() {
   for (const f of fs.readdirSync(OUT)) {
     const p = path.join(OUT, f), j = path.join(p, 'iklan.json');
     if (!/ Iklan /.test(f) || !fs.existsSync(j) || !fs.existsSync(path.join(p, f + '.mp4'))) continue;
-    const ik = JSON.parse(fs.readFileSync(j, 'utf8')); if (!ik.job) continue;
+    let ik; try { ik = JSON.parse(fs.readFileSync(j, 'utf8')); } catch { continue; }   // folder baru dihapus, masih nyangkut di cache jaringan
+    if (!ik.job) continue;
     L.push({ folder: f, ...ik });
   }
   return L.sort((a, b) => a.folder.localeCompare(b.folder));

@@ -62,4 +62,6 @@ function renderFrame(t){
   document.getElementById('svg').innerHTML=DEFS+svg;
   const capTh=TH[SC[sceneAt(t)].th];
   document.getElementById('capwrap').innerHTML=captionHTML(t,capTh);
+  // kalimat kepanjangan (mis. "sembilan puluh sembilan ribu"): kecilin hurufnya biar nggak keluar layar
+  const cap=document.querySelector('#capwrap .cap');if(cap){let fs=parseFloat(getComputedStyle(cap).fontSize);for(let n=0;n<14&&cap.scrollWidth>cap.clientWidth+1;n++){fs*=0.95;cap.style.fontSize=fs+'px';}}
 }
