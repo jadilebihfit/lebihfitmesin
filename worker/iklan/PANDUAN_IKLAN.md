@@ -4,8 +4,14 @@ Ini **iklan**, bukan konten organik. Tujuannya orang **klik link dan beli**. Pro
 
 Gaya visual tetap gaya @lebihfit (baca `PANDUAN.md`: background gym kartun, judul kuning ber-outline, Bangfit, caption kata per kata), tapi **bintang utamanya bukti dan produk**: foto before-after, halaman ebook/kalender/daftar belanja asli, harga, tombol CTA. Bangfit jadi pemeran pendukung (kecil, bereaksi).
 
+## Format script (WAJIB, semua funnel)
+- Durasi **maksimal 45 detik**.
+- **±30% depan = edukasi** (hook + satu insight), belum jualan.
+- **Sisanya = jelasin isi produk** (ebook, tools, bonus), pakai preview asli.
+- **CTA di akhir: "klik link di bawah"**.
+
 ## Funnel
-- **TOF** (audiens dingin): hook bikin berhenti scroll, patahkan mitos, edukasi; produk baru muncul di akhir.
+- **TOF** (audiens dingin): hook bikin berhenti scroll, patahkan mitos di 30% depan, lalu masuk isi produk.
 - **MOF** (pernah engage): demo isi produk (tools + ebook + bonus), "gue pakai ini".
 - **BOF** (pernah klik link): isi paket + harga + dorongan beli sekarang. Tempo lebih cepat, padat.
 

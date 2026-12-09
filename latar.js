@@ -410,6 +410,15 @@ function latarAtur(SCX,WD,cfg){
     const a=sc.s+0.1,b=SCX[i+1]?SCX[i+1].s+0.1:1e9;
     const txt=' '+WD.filter(w=>w[0]>=a&&w[0]<b).map(w=>w[2]).join(' ').toLowerCase().replace(/[^a-z0-9 -]+/g,' ').replace(/-/g,' ')+' ';
     let pil=null;
+    if(cfg.putar){   // video baru: ikut kata yang diucapin (nama produk nggak dihitung), kalau nggak ada -> latar setema, bukan lompat ke gym
+      if(i===0&&cfg.hook) pil=cfg.hook;
+      else{const t2=txt.replace(/diet hemat dan gym pintar/g,' ').replace(/gym pintar/g,' ').replace(/(?<![a-z])(?:tahu|pulang|malam)(?![a-z])/g,' ').replace(LATAR_BUANG,' ');let best=0;for(const [k,re] of LATAR_KATA){const n=(t2.match(re)||[]).length;if(n>best){best=n;pil=k;}}}
+      const pv=out[i-1];
+      if(pil==='gym') pil=cfg.putar.find(k=>/^gym/.test(k)&&k!==pv)||'gym1';
+      if(!pil||pil==='produk'){ if(pv&&run<1) pil=pv; else pil=cfg.putar[(cfg.putar.indexOf(pv)+1)%cfg.putar.length]; }
+      if(pil===pv) run++; else run=0;
+      out.push(pil); return;
+    }
     if(i===0&&cfg.hook) pil=cfg.hook;
     else if(LATAR_PRODUK.test(txt)) pil='produk';
     else{const t2=txt.replace(LATAR_BUANG,' ');let best=0;for(const [k,re] of LATAR_KATA){const n=(t2.match(re)||[]).length;if(n>best){best=n;pil=k;}}}

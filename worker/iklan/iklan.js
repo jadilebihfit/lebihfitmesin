@@ -1,9 +1,10 @@
 // Pekerja VIDEO IKLAN: 1 tugas = 1 script (angle x funnel) dari Google Doc.
-// Alur: bahan (script + PDF jadi halaman + rekaman tools) -> Claude atur emosi VO per kalimat (vo.json)
+// Alur: bahan (script + PDF jadi halaman + rekaman tools) -> Claude susun script sesuai aturan.js (maks 45 dtk, 30% edukasi, sisanya produk, CTA) -> Claude atur emosi VO per kalimat (vo.json)
 // -> Cartesia per segmen (emosi/speed/volume beda-beda) -> sambung -> Whisper timestamp -> Claude susun scene (PANDUAN + PANDUAN_IKLAN)
 // -> Claude pilih backsound/SFX sesuai mood funnel -> render -> mix -> upload output/<tgl> Iklan <kode> <funnel> <judul>/ (+ iklan.json)
 const fs = require('fs'), path = require('path');
 const { pasangLatar } = require('./latar_iklan');
+const ATURAN = require('./aturan');
 
 // emosi Cartesia yang boleh dipilih per segmen (API nerima string bebas, jadi kita batasi ke yang umum)
 const EMOSI_OK = ['excited', 'enthusiastic', 'confident', 'determined', 'calm', 'content', 'curious', 'surprised', 'serious', 'happy', 'angry', 'sad'];
@@ -49,11 +50,22 @@ async function prosesIklan(tg, H) {
     '## Aset', '- aset/before.png, aset/after.jpg = foto asli founder sebelum & sesudah turun 30 kg (pakai beforeAfter())',
     '- hal/indeks.md = daftar semua halaman PDF (ebook 149 halaman, kalender menu 90 hari, daftar belanja 90 hari) + teks tiap halaman. Gambar halamannya di hal/<nama>/pNNN.jpg (boleh dilihat pakai Read).', '',
     '## Rekaman / screenshot tools asli', ...(tools.length ? tools : ['(BELUM ADA — pakai toolsKartu() untuk kalimat yang nyebut fitur tools/aplikasi, jangan bikin tiruan layar)'])];
+  // brief emosi per video (opsional): 00_LEBIHFIT/iklan/brief/<kode>_<funnel>.md
+  const briefF = path.join(KIT, '..', 'iklan', 'brief', `${I.kode}_${I.funnel}.md`);
+  if (fs.existsSync(briefF)) B.push('', '## Brief emosi (WAJIB diikuti: emosi VO, visual, thumbnail, SFX)', fs.readFileSync(briefF, 'utf8'));
+  fs.writeFileSync(path.join(dir, 'bahan.md'), B.join('\n'));
+
+  // ---- script final: maks 45 dtk, 30% edukasi -> produk -> CTA (aturan.js) ----
+  await lapor(id, 'proses', 'Claude susun script 45 detik');
+  I.baris = await ATURAN.susunScript(dir, I, claude, log);
+  // script asli di bahan.md diganti script final, biar tahap VO & scene nggak nyampur dua versi
+  const s0 = B.indexOf('## Script (Detik | Naskah)'), s1 = B.indexOf('## Aset');
+  B.splice(s0, s1 - s0, '## Script', ...I.baris.map((b, i) => `${i + 1}. [${b.bagian}] ${b.teks}`), '');
   fs.writeFileSync(path.join(dir, 'bahan.md'), B.join('\n'));
 
   // ---- VO: emosi per kalimat ----
   await lapor(id, 'proses', 'Claude atur emosi VO');
-  await claude(dir, `Ini video IKLAN. Baca PANDUAN_IKLAN.md dan bahan.md (bagian Script). Tugasmu: siapkan naskah VO per segmen dengan emosi yang pas.\n` +
+  await claude(dir, `Ini video IKLAN. Baca PANDUAN_IKLAN.md dan bahan.md (bagian Script, dan Brief emosi kalau ada: emosi & speed tiap bagian ikut brief). Tugasmu: siapkan naskah VO per segmen dengan emosi yang pas.\n` +
     `Tulis vo.json: {"segmen":[{"baris":<nomor baris script 1-${I.baris.length}>,"teks":"...","emosi":"<salah satu: ${EMOSI_OK.join(', ')}>","speed":<0.9-1.2>,"volume":<0.9-1.3>,"jeda":<detik hening setelahnya 0.12-0.45>}],"mood":"<mood musik yang cocok, 1 kalimat>"}.\n` +
     `ATURAN: (1) Kata-katanya HARUS sama dengan script, urutan sama, tidak ditambah/dikurangi/diparafrase. Yang boleh diubah cuma: typo jelas ("ebbok"->"ebook", "Strategu"->"Strategi", "dapetintools"->"dapetin tools", "gapernah"->"gak pernah", spasi dobel), tanda baca, dan ANGKA/SINGKATAN ditulis seperti diucapkan ("30kg"->"tiga puluh kilo", "99 ribu"->"sembilan puluh sembilan ribu", "520"->"lima ratus dua puluh", "20+"->"dua puluh lebih", "&"->"dan"). ` +
     `Kalimat yang jelas-jelas rusak/dobel (mis. "gue tetap tapi tetap") boleh dirapikan seminimal mungkin. ` +
@@ -86,7 +98,19 @@ async function prosesIklan(tg, H) {
   fs.writeFileSync(lst, parts.map(p => `file '${p.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n'));
   const cc = await run('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-ac', '1', '-ar', '44100', '-b:a', '192k', narasi]);
   if (cc.code !== 0) throw new Error('sambung VO gagal: ' + cc.err.slice(-200));
-  const dur = await durasi(narasi);
+  let dur = await durasi(narasi);
+  // batas keras 45 detik: lebih dikit -> dipercepat halus; kelewat jauh -> gagal (jangan sampai suaranya kayak chipmunk)
+  if (dur > ATURAN.MAKS) {
+    const k = dur / (ATURAN.MAKS - 0.4);
+    if (k > ATURAN.TEMPO_MAKS) throw new Error(`VO ${dur.toFixed(1)} detik, kepanjangan buat batas ${ATURAN.MAKS} detik`);
+    const cepat = path.join(dir, 'vo', 'cepat.mp3');
+    const ac = await run('ffmpeg', ['-v', 'error', '-y', '-i', narasi, '-af', 'atempo=' + k.toFixed(4), '-ar', '44100', '-b:a', '192k', cepat]);
+    if (ac.code !== 0) throw new Error('percepat VO gagal: ' + ac.err.slice(-200));
+    fs.copyFileSync(cepat, narasi);
+    for (const w of waktu) { w.mulai /= k; w.akhir /= k; }
+    log('VO', dur.toFixed(1), 'detik -> dipercepat', k.toFixed(2) + 'x'); dur = await durasi(narasi);
+    if (dur > ATURAN.MAKS) throw new Error(`VO masih ${dur.toFixed(1)} detik`);
+  }
   fs.writeFileSync(path.join(dir, 'naskah.txt'), seg.map(s => String(s.teks).trim()).join(' '));
   fs.writeFileSync(path.join(dir, 'segmen.txt'), `Durasi VO: ${dur.toFixed(2)} detik\n` + waktu.map((w, i) => `${w.mulai.toFixed(2)}-${w.akhir.toFixed(2)} | baris ${w.baris} | ${w.emosi} | ${w.teks}`).join('\n'));
   log('VO iklan', seg.length, 'segmen,', dur.toFixed(1), 'detik');
@@ -141,7 +165,7 @@ async function prosesIklan(tg, H) {
   let pa = null;
   try {
     pa = await pilihAudio(dir, { musik: true, sfx: true, tema: 'auto', instruksi:
-      `INI VIDEO IKLAN ${I.funnel} (${I.funnelKet}). Mood dari naskah VO: ${VO.mood || '-'}. Baca juga segmen.txt (emosi tiap kalimat). ` +
+      `INI VIDEO IKLAN ${I.funnel} (${I.funnelKet}). Mood dari naskah VO: ${VO.mood || '-'}. Baca juga segmen.txt (emosi tiap kalimat) dan Brief emosi di bahan.md kalau ada (SFX ikut brief). ` +
       `Backsound harus cocok dengan mood dan funnel: TOF = bikin penasaran lalu yakin, MOF = upbeat demo produk, BOF = closing yang mendorong beli (energi naik). ` +
       `SFX WAJIB di: hook detik 0-1, tiap angka/hasil penting (30 kilo, kalori, 149 halaman, 90 hari), munculnya harga, dan CTA klik link (pakai riser/impact). Maks 10.` }, dur);
     log('audio iklan:', pa.musik ? path.basename(pa.musik.file) : '-', '| sfx', pa.sfx.length);
@@ -173,7 +197,7 @@ async function prosesIklan(tg, H) {
     if (!r.ok) throw new Error('upload gagal ' + n);
   }
   const resep = path.join(KIT, 'hasil', nama); fs.mkdirSync(resep, { recursive: true });
-  for (const f of ['vids.js', 'keys.json', 'thumb.js', 'meta.json', 'naskah.txt', 'vo.json', 'segmen.txt', 'words.js', 'bahan.md', 'audio.json', 'earshot.txt', 'iklan.json', 'latar.json', 'otak.md']) if (fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(dir, f), path.join(resep, f));
+  for (const f of ['vids.js', 'keys.json', 'thumb.js', 'meta.json', 'naskah.txt', 'script_iklan.json', 'vo.json', 'segmen.txt', 'words.js', 'bahan.md', 'audio.json', 'earshot.txt', 'iklan.json', 'latar.json', 'otak.md']) if (fs.existsSync(path.join(dir, f))) fs.copyFileSync(path.join(dir, f), path.join(resep, f));
   for (const d of ['frames', 'hal', 'aset']) fs.rmSync(path.join(dir, d), { recursive: true, force: true });
   await lapor(id, 'siap', 'selesai', { hasil: nama, pesan: `${I.kode} ${I.funnel} · ${meta.judul || I.judul}` });
   log('== iklan selesai', id, '->', nama);

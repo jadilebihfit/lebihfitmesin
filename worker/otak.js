@@ -11,10 +11,12 @@ const MODE = {
   naskah: DASAR + 'Naskah ikut BRAIN bagian 1, 2, 4: kalimat pertama = hook terpilih, jawaban utama ditaruh di akhir, tutup dengan 1 ajakan + alasannya.',
   slide: DASAR + 'Cover, alur slide, dan caption ikut BRAIN bagian 1-4. Fakta tetap dari jurnal; hook nggak boleh lebih heboh dari temuan jurnalnya.',
   scene: DASAR + 'Kalau otak.md sudah ada (dari tahap naskah), pakai hook itu dan lanjutin, jangan mulai dari nol. Narasi/VO SUDAH TERKUNCI. Yang lo garap: judul scene 1, visual 3 detik pertama, thumb.js, dan judul di meta.json (BRAIN bagian 2-3). Bikin 4 kandidat thumbnail di otak.md, pilih yang paling bikin gatel tanpa ngebocorin jawaban, dan jangan ngulang pola di output_sebelumnya/.',
-  iklan: DASAR + 'VO/script SUDAH TERKUNCI. Yang lo garap: judul & visual scene 1, teks di layar, thumb.js, judul meta.json (BRAIN bagian 2, 3, 5 sesuai funnel di bahan.md). Bikin 4 kandidat thumbnail di otak.md. Klaim cuma yang ada di script dan produk.md. Harga di thumbnail cuma buat BOF.',
+  script: DASAR + 'Ini SCRIPT IKLAN berbayar: ikut BRAIN bagian 1, 2, 5. Susunan edukasi/produk/CTA dan batas kata di bawah MENANG atas BRAIN.',
+  iklan: DASAR + 'Kalau otak.md sudah ada, lanjutin dari situ. VO/script SUDAH TERKUNCI. Yang lo garap: judul & visual scene 1, teks di layar, thumb.js, judul meta.json (BRAIN bagian 2, 3, 5 sesuai funnel di bahan.md). Bikin 4 kandidat thumbnail di otak.md. Klaim cuma yang ada di script dan produk.md. Harga di thumbnail cuma buat BOF.',
 };
 function mode(dir, label) {
   if (label === 'naskah') return ada(dir, 'PANDUAN_SLIDE.md') ? 'slide' : 'naskah';
+  if (label === 'script') return 'script';
   if (label === 'scene') return ada(dir, 'PANDUAN_IKLAN.md') ? 'iklan' : 'scene';
   return null;   // vo, persis, fix, audio, dst: nggak nulis copy baru
 }

@@ -6,17 +6,23 @@ const fs = require('fs'), path = require('path');
 const KIT = path.resolve(__dirname, '..', '..');
 
 const ANGLE = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'B8', 'C14', 'C15', 'C16', 'C17', 'D21', 'D24', 'D25', 'D26', 'E29'];
+const BATCH2 = ['F2', 'F4', 'F5', 'F9', 'F10', 'F12', 'F14'];
 const FUNNEL = ['TOF', 'MOF', 'BOF'];
 // latar default tiap angle (dipakai kalau kalimatnya nggak nyebut tempat)
 const DEF = { A1: 'dapur', A2: 'warteg', A3: 'pasar', A4: 'makan', A5: 'kafe', A6: 'makan', B8: 'rumah', C14: 'dapur', C15: 'rumah', C16: 'makan',
-  C17: 'kantor', D21: 'dapur', D24: 'makan', D25: 'kamar', D26: 'dapur', E29: 'kantor' };
+  C17: 'kantor', D21: 'dapur', D24: 'makan', D25: 'kamar', D26: 'dapur', E29: 'kantor',
+  F2: 'warteg', F4: 'kafe', F5: 'dapur', F9: 'kamar', F10: 'gym2', F12: 'makan', F14: 'rumah' };
 // latar HOOK per video [TOF, MOF, BOF]
 const HOOK = {
   A1: ['padang', 'dapur', 'makan'], A2: ['makan', 'warteg', 'padang'], A3: ['pasar', 'minimarket', 'dapur'], A4: ['makan', 'dapur', 'warteg'],
   A5: ['kafe', 'mall', 'kantor'], A6: ['makan', 'dapur', 'rumah'], B8: ['gym2', 'gym3', 'gym4'], C14: ['dapur', 'makan', 'warteg'],
   C15: ['kamar', 'rumah', 'gym1'], C16: ['makan', 'kamar', 'rumah'], C17: ['rumah', 'kantor', 'gym2'], D21: ['dapur', 'warteg', 'kamar'],
   D24: ['padang', 'makan', 'gym4'], D25: ['minimarket', 'dapur', 'kamar'], D26: ['pasar', 'dapur', 'gym3'], E29: ['mall', 'resto', 'kantor'],
+  F2: ['warteg'], F4: ['kafe'], F5: ['dapur'], F9: ['kamar'], F10: ['gym2'], F12: ['makan'], F14: ['rumah'],
 };
+// latar setema per video batch 2: dipakai gantian kalau kalimatnya nggak nyebut tempat
+const PUTAR = { F2: ['warteg', 'makan', 'padang'], F4: ['kafe', 'minimarket', 'mall'], F5: ['dapur', 'warteg', 'makan'], F9: ['kamar', 'makan', 'rumah'],
+  F10: ['gym2', 'gym3', 'gym4'], F12: ['makan', 'warteg', 'pasar'], F14: ['rumah', 'makan', 'warteg'] };
 // 16 warna kaos (merah = kaos lama, sengaja nggak dipakai)
 const WARNA = [['navy', '#2B3A67'], ['biru', '#2F5BBE'], ['langit', '#4FA3E0'], ['tosca', '#1F9C8F'], ['hijau', '#2E8B57'], ['lime', '#9BCB3C'],
   ['army', '#6B7A3A'], ['mustard', '#D9A520'], ['oranye', '#F07C2A'], ['pink', '#E86FA3'], ['magenta', '#B5338A'], ['ungu', '#6E46C0'],
@@ -30,6 +36,7 @@ const mix = (a, b, k) => '#' + hx(a).map((v, i) => Math.round(v + (hx(b)[i] - v)
 function nomor(kode, funnel) {
   const a = ANGLE.indexOf(kode), f = FUNNEL.indexOf(funnel);
   if (a >= 0 && f >= 0) return a * 3 + f;
+  const b = BATCH2.indexOf(kode); if (b >= 0 && f >= 0) return 48 + b * 3 + f;   // lanjut nomor, motif beda dari 48 video pertama
   let h = 0; for (const c of String(kode) + funnel) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 48;
 }
 function kaos(n) {
@@ -41,7 +48,7 @@ function kaos(n) {
 }
 function cfgLatar(kode, funnel) {
   const n = nomor(kode, funnel), f = Math.max(0, FUNNEL.indexOf(funnel));
-  return { latar: { auto: true, hook: (HOOK[kode] || [])[f] || null, def: DEF[kode] || 'rumah', gym: ((Math.max(0, ANGLE.indexOf(kode)) + f) % 4) + 1 }, kaos: kaos(n) };
+  return { latar: { auto: true, hook: (HOOK[kode] || [])[f] || null, def: DEF[kode] || 'rumah', ...(PUTAR[kode] ? { putar: PUTAR[kode] } : {}), gym: ((Math.max(0, ANGLE.indexOf(kode)) + f) % 4) + 1 }, kaos: kaos(n) };
 }
 // pasang di folder job: copy latar.js + lib terbaru, sisipin config sebelum main.js di page.html & thumb.html
 function pasangLatar(dir, kode, funnel) {
