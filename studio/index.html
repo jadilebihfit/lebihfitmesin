@@ -10,7 +10,7 @@
 :root{--bg:#0b0b0b;--card:#181818;--card2:#222;--line:#2b2b2b;--lime:#C6F432;--lime2:#8fbf12;--ink:#f4f4f4;--mut:#8b8b8b;--pk:#ff5c7c;--amb:#ffc83d;--yl:var(--lime);--gr:var(--lime);--pu:#2a2a2a;--sand:#2a2a2a;--gy:#2a2a2a;--paper:var(--card)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{background:var(--bg);overflow-x:clip;max-width:100%}
-body{margin:0;min-height:100vh;color:var(--ink);font:500 15px/1.45 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:hidden}
+body{margin:0;min-height:100vh;color:var(--ink);font:500 15px/1.45 Inter,"Segoe UI",system-ui,sans-serif;overflow-x:clip}   /* clip, bukan hidden: hidden bikin menu atas (sticky) ikut ke-scroll */
 a{color:var(--lime)}
 .phone{position:relative;max-width:480px;margin:0 auto;padding:18px 16px 110px;min-height:100vh}
 @media(min-width:620px){body{background:radial-gradient(circle at 50% 0,#1d1d1d,#070707 70%)}.phone{margin:28px auto;background:var(--bg);border:2px solid #2f2f2f;border-radius:46px;min-height:calc(100vh - 56px);box-shadow:0 30px 80px #000}}
@@ -200,6 +200,9 @@ select{color:var(--ink)}select option{background:#222}
 .cbar .cb.go{background:var(--lime);color:#111}.cbar .cb.st{background:var(--pk);color:#fff}
 .clamp{max-width:480px;margin:0 auto 6px;display:flex;gap:6px;flex-wrap:wrap}.clamp span{font-size:12px;background:var(--card2);padding:3px 9px;border-radius:99px}
 .cempty{color:var(--mut);text-align:center;padding:40px 12px;font-size:14px}
+/* USER: menu atas nggak ikut ke-scroll (kayak kotak ketik pesan di bawah) */
+.top{position:sticky;top:0;z-index:6;background:var(--bg);margin:-18px -16px 0;padding:calc(12px + env(safe-area-inset-top)) 16px 10px}
+.chtop{position:sticky;top:var(--toph,62px);z-index:5;background:var(--bg);margin:0 -16px;padding:2px 16px 0}
 /* room chat: beberapa obrolan jalan barengan */
 .crooms{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding-bottom:2px;scrollbar-width:none}.crooms::-webkit-scrollbar{display:none}
 .crooms .rm{flex:0 0 auto;display:flex;gap:6px;align-items:center;font-size:13px;font-weight:700;padding:7px 12px;border-radius:99px;background:var(--card2);border:1px solid var(--line);cursor:pointer;white-space:nowrap;color:var(--ink)}
@@ -326,8 +329,8 @@ select{color:var(--ink)}select option{background:#222}
   <div id="jobs"></div>
  </section>
  <section id="v-chat" class="view">
-  <div class="chd"><h2>💬 Chat Claude</h2><div style="display:flex;gap:8px;align-items:center"><span class="chst" id="chst"><i></i>…</span><span class="chip" onclick="chatAksi('baru')" title="Room baru: obrolan baru yang bisa jalan barengan room lain">＋ Room</span></div></div>
-  <div class="crooms" id="crooms"></div>
+  <div class="chtop"><div class="chd"><h2>💬 Chat Claude</h2><div style="display:flex;gap:8px;align-items:center"><span class="chst" id="chst"><i></i>…</span><span class="chip" onclick="chatAksi('baru')" title="Room baru: obrolan baru yang bisa jalan barengan room lain">＋ Room</span></div></div>
+  <div class="crooms" id="crooms"></div></div>
   <div id="chl"></div>
   <div class="cbar" id="cbar" style="display:none"><div class="clamp" id="clamp"></div><div class="in">
    <button class="cb" title="Lampirin gambar/file" onclick="$('#cfile').click()">📎</button><input type="file" id="cfile" multiple style="display:none" onchange="chatLampir(this.files)">
@@ -624,6 +627,7 @@ function render(){
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 
 // ---- tab CHAT: revisi lewat Claude Code di PC (studio/chat.js + worker/chat.js) ----
+const setToph=()=>document.documentElement.style.setProperty('--toph',document.querySelector('.top').offsetHeight+'px');addEventListener('resize',setToph);addEventListener('load',setToph);setTimeout(setToph,0);
 let CH={pesan:[],online:false,sibuk:false,rooms:[]},CLAMP=[],chT=null,chSeen=0,CHR=localStorage.getItem('chRoom')||'';
 let chSeenR={};try{chSeenR=JSON.parse(localStorage.getItem('chSeenR')||'{}');}catch{}
 // room: tiap room obrolan sendiri (sesi Claude sendiri), bisa jalan barengan
