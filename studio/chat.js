@@ -1,34 +1,48 @@
 // Tab CHAT di Studio: user nulis revisi dari HP -> pekerja PC jalanin Claude Code (worker/chat.js) -> balasan + langkah-langkahnya tampil live di sini.
+// ROOM: tiap room = obrolan + sesi Claude sendiri. Room beda bisa jalan barengan (pekerja PC jalanin beberapa sekaligus).
 // Data: studio/chat.json (nggak ikut git), lampiran: studio/chat_files/
 const fs = require('fs'), path = require('path');
 const FILE = path.join(__dirname, 'chat.json'), LAMP = path.join(__dirname, 'chat_files');
 fs.mkdirSync(LAMP, { recursive: true });
-let C = { sesi: null, pesan: [] }; try { C = { ...C, ...JSON.parse(fs.readFileSync(FILE, 'utf8')) }; } catch {}
-// server restart di tengah jawaban -> pekerja tetap lanjut lapor; yang 'antri' tetap antri
+const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+let C = { rooms: [] }; try { C = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch {}
+if (!Array.isArray(C.rooms)) C = { rooms: [{ id: 'r' + id(), nama: 'Chat 1', sesi: C.sesi || null, pesan: C.pesan || [], dibuat: Date.now() }] };   // format lama (1 obrolan)
+if (!C.rooms.length) C.rooms.push({ id: 'r' + id(), nama: 'Chat 1', sesi: null, pesan: [], dibuat: Date.now() });
 const simpan = () => fs.writeFileSync(FILE, JSON.stringify(C, null, 1));
 let pc = 0;   // terakhir pekerja PC nanya tugas chat
-const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const baca = (req, maks = 2e6) => new Promise((ok, no) => { let b = ''; req.on('data', d => { b += d; if (b.length > maks) { no(new Error('kebesaran')); req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(b || '{}')); } catch (e) { no(e); } }); });
-const ringkas = () => ({ pesan: C.pesan.slice(-80), online: Date.now() - pc < 30e3, sibuk: C.pesan.some(p => /antri|proses/.test(p.status)) });
+const sibukR = r => r.pesan.some(p => /antri|proses/.test(p.status));
+const room = rid => C.rooms.find(r => r.id === rid) || C.rooms[0];
+const akhir = r => { const m = [...r.pesan].reverse().find(p => p.dari === 'claude' && p.status !== 'proses'); return m ? (m.selesai || m.waktu) : 0; };
+const ringkas = rid => { const r = room(rid); return { room: r.id, pesan: r.pesan.slice(-80), sibuk: sibukR(r), online: Date.now() - pc < 30e3,
+  rooms: C.rooms.map(x => ({ id: x.id, nama: x.nama, sibuk: sibukR(x), jalan: x.pesan.some(p => p.status === 'proses'), akhir: akhir(x) })) }; };
+const namaBaru = () => { let n = C.rooms.length + 1; while (C.rooms.some(r => r.nama === 'Chat ' + n)) n++; return 'Chat ' + n; };
 
 function route(req, res, u, json) {
   const p = u.pathname;
   if (!p.startsWith('/api/chat')) return false;
-  if (p === '/api/chat' && req.method === 'GET') { json(ringkas()); return true; }
+  if (p === '/api/chat' && req.method === 'GET') { json(ringkas(u.searchParams.get('room'))); return true; }
   if (p === '/api/chat' && req.method === 'POST') {
     baca(req).then(d => {
+      let r = room(d.room);
       if (d.aksi === 'kirim') {
         const teks = String(d.teks || '').trim().slice(0, 20000), lamp = (Array.isArray(d.lampiran) ? d.lampiran : []).map(String).filter(f => /^[\w.-]+$/.test(f) && fs.existsSync(path.join(LAMP, f)));
         if (!teks && !lamp.length) return json({ error: 'pesan kosong' }, 400);
-        C.pesan.push({ id: id(), dari: 'user', teks, lampiran: lamp, waktu: Date.now(), status: 'antri' });
+        r.pesan.push({ id: id(), dari: 'user', teks, lampiran: lamp, waktu: Date.now(), status: 'antri' });
       } else if (d.aksi === 'stop') {
-        for (const m of C.pesan) { if (m.dari === 'user' && m.status === 'antri') m.status = 'batal'; if (m.dari === 'claude' && m.status === 'proses') m.stop = true; }
-      } else if (d.aksi === 'baru') {   // obrolan baru: Claude lupa konteks sebelumnya, riwayat lama diarsip
-        if (C.pesan.some(m => m.status === 'proses')) return json({ error: 'Tunggu Claude selesai / stop dulu.' }, 409);
-        if (C.pesan.length) fs.writeFileSync(path.join(__dirname, `chat_arsip_${Date.now()}.json`), JSON.stringify(C, null, 1));
-        C = { sesi: null, pesan: [] };
+        for (const m of r.pesan) { if (m.dari === 'user' && m.status === 'antri') m.status = 'batal'; if (m.dari === 'claude' && m.status === 'proses') m.stop = true; }
+      } else if (d.aksi === 'baru') {   // room baru = obrolan baru (Claude mulai dari nol), room lain tetap jalan
+        r = { id: 'r' + id(), nama: String(d.nama || '').trim().slice(0, 40) || namaBaru(), sesi: null, pesan: [], dibuat: Date.now() }; C.rooms.push(r);
+      } else if (d.aksi === 'nama') {
+        const n = String(d.nama || '').trim().slice(0, 40); if (!n) return json({ error: 'nama kosong' }, 400); r.nama = n;
+      } else if (d.aksi === 'hapus') {   // room dihapus -> riwayatnya diarsip
+        if (r.pesan.some(m => m.status === 'proses')) return json({ error: 'Room ini masih jalan, stop dulu.' }, 409);
+        if (r.pesan.length) fs.writeFileSync(path.join(__dirname, `chat_arsip_${Date.now()}.json`), JSON.stringify(r, null, 1));
+        C.rooms = C.rooms.filter(x => x !== r);
+        if (!C.rooms.length) C.rooms.push({ id: 'r' + id(), nama: 'Chat 1', sesi: null, pesan: [], dibuat: Date.now() });
+        r = C.rooms[0];
       } else return json({ error: 'aksi?' }, 400);
-      simpan(); json(ringkas());
+      simpan(); json(ringkas(r.id));
     }).catch(e => json({ error: e.message }, 400));
     return true;
   }
@@ -45,26 +59,28 @@ function route(req, res, u, json) {
     const ty = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif' }[path.extname(f).toLowerCase()] || 'application/octet-stream';
     res.writeHead(200, { 'Content-Type': ty, 'Cache-Control': 'private, max-age=86400' }); fs.createReadStream(f).pipe(res); return true;
   }
-  // ---- pekerja PC ----
+  // ---- pekerja PC
   if (p === '/api/chat/tugas' && req.method === 'GET') {
     pc = Date.now();
     // jawaban yang kepotong (pekerja mati) -> tandai gagal
-    if (u.searchParams.get('baru') === '1') for (const x of C.pesan) if (x.dari === 'claude' && x.status === 'proses') { x.status = 'gagal'; x.teks = (x.teks || '') + '\n\n_(terputus: pekerja PC restart)_'; }
-    if (C.pesan.some(x => x.status === 'proses')) { simpan(); json({ tugas: null }); return true; }
-    const q = C.pesan.find(x => x.dari === 'user' && x.status === 'antri');
-    if (!q) { json({ tugas: null }); return true; }
+    if (u.searchParams.get('baru') === '1') for (const r of C.rooms) for (const x of r.pesan) if (x.dari === 'claude' && x.status === 'proses') { x.status = 'gagal'; x.teks = (x.teks || '') + '\n\n_(terputus: pekerja PC restart)_'; }
+    // pesan antri paling lama, dari room yang lagi nggak jalan (1 room = 1 jawaban sekaligus)
+    let q = null, r = null;
+    for (const x of C.rooms) { if (x.pesan.some(m => m.status === 'proses')) continue; const a = x.pesan.find(m => m.dari === 'user' && m.status === 'antri'); if (a && (!q || a.waktu < q.waktu)) { q = a; r = x; } }
+    if (!q) { simpan(); json({ tugas: null }); return true; }
     q.status = 'selesai';
     const b = { id: id(), dari: 'claude', teks: '', langkah: [], waktu: Date.now(), status: 'proses', untuk: q.id };
-    C.pesan.push(b); simpan();
-    json({ tugas: { balas: b.id, teks: q.teks, lampiran: q.lampiran.map(f => path.join(LAMP, f)), sesi: C.sesi } });
+    r.pesan.push(b); simpan();
+    json({ tugas: { balas: b.id, room: r.id, nama: r.nama, teks: q.teks, lampiran: q.lampiran.map(f => path.join(LAMP, f)), sesi: r.sesi } });
     return true;
   }
   if (p === '/api/chat/lapor' && req.method === 'POST') {
     pc = Date.now();
     baca(req, 5e6).then(d => {
-      const b = C.pesan.find(x => x.id === d.balas); if (!b) return json({ error: 'nggak ada' }, 404);
+      const r = C.rooms.find(x => x.pesan.some(m => m.id === d.balas)); const b = r && r.pesan.find(x => x.id === d.balas);
+      if (!b) return json({ error: 'nggak ada' }, 404);
       if (d.teks != null) b.teks = String(d.teks); if (Array.isArray(d.langkah)) b.langkah = d.langkah.slice(-300);
-      if (d.status) b.status = d.status; if (d.sesi) C.sesi = d.sesi; if (d.biaya != null) b.biaya = d.biaya;
+      if (d.status) b.status = d.status; if (d.sesi) r.sesi = d.sesi; if (d.biaya != null) b.biaya = d.biaya;
       if (d.status && d.status !== 'proses') b.selesai = Date.now();
       simpan(); json({ ok: 1, stop: !!b.stop });
     }).catch(e => json({ error: e.message }, 400));

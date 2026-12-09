@@ -200,6 +200,12 @@ select{color:var(--ink)}select option{background:#222}
 .cbar .cb.go{background:var(--lime);color:#111}.cbar .cb.st{background:var(--pk);color:#fff}
 .clamp{max-width:480px;margin:0 auto 6px;display:flex;gap:6px;flex-wrap:wrap}.clamp span{font-size:12px;background:var(--card2);padding:3px 9px;border-radius:99px}
 .cempty{color:var(--mut);text-align:center;padding:40px 12px;font-size:14px}
+/* room chat: beberapa obrolan jalan barengan */
+.crooms{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding-bottom:2px;scrollbar-width:none}.crooms::-webkit-scrollbar{display:none}
+.crooms .rm{flex:0 0 auto;display:flex;gap:6px;align-items:center;font-size:13px;font-weight:700;padding:7px 12px;border-radius:99px;background:var(--card2);border:1px solid var(--line);cursor:pointer;white-space:nowrap;color:var(--ink)}
+.crooms .rm.on{background:var(--lime);color:#111;border-color:var(--lime)}
+.crooms .rm .d{width:8px;height:8px;border-radius:50%;background:var(--amb);animation:cp 1s infinite alternate}.crooms .rm .u{width:8px;height:8px;border-radius:50%;background:var(--pk)}
+.crooms .rm .ed{opacity:.75;font-size:12px;padding:0 2px}.crooms .add{border-style:dashed}
 </style></head><body>
 <div class="phone">
  <div class="top">
@@ -320,7 +326,8 @@ select{color:var(--ink)}select option{background:#222}
   <div id="jobs"></div>
  </section>
  <section id="v-chat" class="view">
-  <div class="chd"><h2>💬 Chat Claude</h2><div style="display:flex;gap:8px;align-items:center"><span class="chst" id="chst"><i></i>…</span><span class="chip" onclick="chatAksi('baru')" title="Mulai obrolan baru (Claude lupa obrolan sebelumnya)">＋ Baru</span></div></div>
+  <div class="chd"><h2>💬 Chat Claude</h2><div style="display:flex;gap:8px;align-items:center"><span class="chst" id="chst"><i></i>…</span><span class="chip" onclick="chatAksi('baru')" title="Room baru: obrolan baru yang bisa jalan barengan room lain">＋ Room</span></div></div>
+  <div class="crooms" id="crooms"></div>
   <div id="chl"></div>
   <div class="cbar" id="cbar" style="display:none"><div class="clamp" id="clamp"></div><div class="in">
    <button class="cb" title="Lampirin gambar/file" onclick="$('#cfile').click()">📎</button><input type="file" id="cfile" multiple style="display:none" onchange="chatLampir(this.files)">
@@ -617,7 +624,15 @@ function render(){
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
 
 // ---- tab CHAT: revisi lewat Claude Code di PC (studio/chat.js + worker/chat.js) ----
-let CH={pesan:[],online:false,sibuk:false},CLAMP=[],chT=null,chSeen=0;
+let CH={pesan:[],online:false,sibuk:false,rooms:[]},CLAMP=[],chT=null,chSeen=0,CHR=localStorage.getItem('chRoom')||'';
+let chSeenR={};try{chSeenR=JSON.parse(localStorage.getItem('chSeenR')||'{}');}catch{}
+// room: tiap room obrolan sendiri (sesi Claude sendiri), bisa jalan barengan
+const chUnread=r=>r.akhir&&r.akhir>(chSeenR[r.id]||0)&&!(view==='chat'&&r.id===CHR);
+function chatRooms(){$('#crooms').h=(CH.rooms||[]).map(r=>{const on=r.id===CHR;return '<span class="rm'+(on?' on':'')+'" onclick="chatPilih(\''+r.id+'\')">'+(r.jalan||r.sibuk?'<i class="d"></i>':chUnread(r)?'<i class="u"></i>':'')+esc(r.nama)+
+ (on?'<b class="ed" title="Ganti nama" onclick="event.stopPropagation();chatNama()">✎</b><b class="ed" title="Hapus room (riwayat diarsip)" onclick="event.stopPropagation();chatHapus()">✕</b>':'')+'</span>';}).join('');}
+function chatPilih(id){if(id===CHR)return;CHR=id;localStorage.setItem('chRoom',id);CH.pesan=[];$('#chl').h='';chatLoad().then(()=>scrollTo(0,document.body.scrollHeight));}
+function chatNama(){const r=(CH.rooms||[]).find(x=>x.id===CHR);const n=prompt('Nama room:',r?r.nama:'');if(n&&n.trim())chatAksi('nama',{nama:n.trim()});}
+function chatHapus(){const r=(CH.rooms||[]).find(x=>x.id===CHR);if(r&&confirm('Hapus room "'+r.nama+'"? Riwayatnya diarsip, room lain nggak kena.'))chatAksi('hapus');}
 const mdIn=t=>esc(t).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,]|$)/g,'$1<i>$2</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank">$1</a>');
 function md(src){const L=String(src||'').split('\n');let o='',i=0;
  while(i<L.length){let l=L[i];
@@ -632,7 +647,8 @@ function md(src){const L=String(src||'').split('\n');let o='',i=0;
   o+='<p>'+p.map(mdIn).join('<br>')+'</p>';}
  return o;}
 const jamCh=ms=>new Date(ms).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
-function chatRender(){if(view!=='chat'){const n=CH.pesan.filter(m=>m.dari==='claude'&&m.status!=='proses'&&m.waktu>chSeen).length;const b=$('#chn');if(b){b.style.display=n&&chSeen?'':'none';b.textContent=n;}return;}
+function chatRender(){if(view==='chat'){chSeenR[CHR]=Date.now();localStorage.setItem('chSeenR',JSON.stringify(chSeenR));}chatRooms();
+ if(view!=='chat'){const n=(CH.rooms||[]).filter(chUnread).length;const b=$('#chn');if(b){b.style.display=n?'':'none';b.textContent=n;}return;}
  chSeen=Date.now();$('#chn').style.display='none';
  $('#chst').h='<i class="'+(CH.online?'on':'')+'"></i>PC '+(CH.online?'online':'offline');
  const bawah=innerHeight+scrollY>=document.body.scrollHeight-160;
@@ -643,13 +659,15 @@ function chatRender(){if(view!=='chat'){const n=CH.pesan.filter(m=>m.dari==='cla
   const dur=m.selesai?Math.round((m.selesai-m.waktu)/1000):0;
   return '<div class="cm c">'+st+(m.teks?md(m.teks):jalan?'':'<p>(kosong)</p>')+(jalan?'<div class="cnow">'+(L.length?esc(L[L.length-1].v):'Claude lagi mikir…')+'</div>':'')+
    '<div class="meta">'+jamCh(m.waktu)+(dur?' · '+(dur>=60?Math.floor(dur/60)+'m ':'')+dur%60+' dtk':'')+({gagal:' · ❌ gagal',stop:' · ⏹ dihentikan'}[m.status]||'')+'</div></div>';}).join('')
-  :'<div class="cempty">Tulis revisi di bawah, misalnya:<br><i>"ganti kaos A2 TOF jadi hijau, render ulang video itu aja"</i><br><br>Claude Code di PC yang ngerjain (sama kayak di terminal) dan di akhir push perubahannya ke GitHub.</div>';
+  :'<div class="cempty">Tulis revisi di bawah, misalnya:<br><i>"ganti kaos A2 TOF jadi hijau, render ulang video itu aja"</i><br><br>Claude Code di PC yang ngerjain (sama kayak di terminal) dan di akhir push perubahannya ke GitHub.<br><br>Mau jalanin task lain barengan? Klik <b>＋ Room</b>.</div>';
  const g=$('#cgo');if(CH.sibuk){g.className='cb st';g.textContent='■';g.title='Stop';g.onclick=()=>chatAksi('stop');}else{g.className='cb go';g.textContent='➤';g.title='Kirim';g.onclick=chatKirim;}
  $('#clamp').h=CLAMP.map((f,i)=>'<span>📎 '+esc(f.replace(/^[a-z0-9]+_/,''))+' <b style="cursor:pointer" onclick="CLAMP.splice('+i+',1);chatRender()">✕</b></span>').join('');
  if(bawah)scrollTo(0,document.body.scrollHeight);}
-async function chatLoad(){try{const r=await fetch('/api/chat');if(r.ok){CH=await r.json();chatRender();}}catch{}}
-async function chatAksi(aksi,x={}){if(aksi==='baru'&&!confirm('Mulai obrolan baru? Claude bakal lupa obrolan sebelumnya (riwayat lama diarsip).'))return;
- const r=await fetch('/api/chat',{method:'POST',body:JSON.stringify({aksi,...x})});const j=await r.json().catch(()=>({}));if(!r.ok)return alert(j.error||'gagal');CH=j;chatRender();}
+function chatSet(j){CH=j;if(CHR!==j.room){CHR=j.room;localStorage.setItem('chRoom',CHR);}chatRender();}
+async function chatLoad(){const rid=CHR;try{const r=await fetch('/api/chat?room='+encodeURIComponent(rid));if(r.ok){const j=await r.json();if(rid===CHR)chatSet(j);}}catch{}}   // pindah room di tengah jalan -> hasil lama dibuang
+async function chatAksi(aksi,x={}){
+ const r=await fetch('/api/chat',{method:'POST',body:JSON.stringify({aksi,room:CHR,...x})});const j=await r.json().catch(()=>({}));if(!r.ok)return alert(j.error||'gagal');chatSet(j);
+ if(aksi==='baru'||aksi==='hapus')scrollTo(0,0);}
 async function chatKirim(){const t=$('#cin').value.trim();if(!t&&!CLAMP.length)return;
  await chatAksi('kirim',{teks:t,lampiran:CLAMP});$('#cin').value='';$('#cin').style.height='';CLAMP=[];chatRender();scrollTo(0,document.body.scrollHeight);}
 async function chatLampir(fl){for(const f of fl){const r=await fetch('/api/chat/file?nama='+encodeURIComponent(f.name),{method:'POST',body:f});const j=await r.json().catch(()=>({}));if(j.file)CLAMP.push(j.file);else alert('Gagal upload '+f.name);}$('#cfile').value='';chatRender();}

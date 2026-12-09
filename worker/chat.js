@@ -1,5 +1,6 @@
 // Tab CHAT Studio -> Claude Code di PC ini. Jalan terpisah dari antrian video (chat tetap jalan walau lagi render).
-// Ambil pesan dari NAS (/api/chat/tugas), jalanin `claude -p` (lanjut sesi yang sama), lapor teks + langkah live tiap ~1.5 detik.
+// Ambil pesan dari NAS (/api/chat/tugas), jalanin `claude -p` (lanjut sesi room itu), lapor teks + langkah live tiap ~1.5 detik.
+// ROOM: beberapa room dijawab barengan (maks CHAT_MAKS, bawaan 3) -> user bisa jalanin 2+ task sekaligus.
 const path = require('path'), { spawn } = require('child_process');
 
 module.exports = function mulaiChat({ NAS, KIT, KERJA, CLAUDE, log }) {
@@ -18,6 +19,7 @@ module.exports = function mulaiChat({ NAS, KIT, KERJA, CLAUDE, log }) {
     'Jangan matiin/restart pekerja PC (node worker.js, port 4399) atau server Studio kecuali diminta.',
     'DI AKHIR setiap revisi yang ngubah file di _kit: git add file yang diubah, commit dengan pesan jelas (bahasa Indonesia), lalu push (GIT_TERMINAL_PROMPT=0 git push). Jangan pernah commit rahasia: studio/akses.txt, worker/kunci.json, worker/kerja.txt, .cookies, .tailscale.',
     'Kalau user lampirin file, path-nya disebut di pesan: buka pakai Read (gambar bisa dibaca).',
+    'ROOM: chat ini punya beberapa room yang bisa jalan BARENGAN — Claude lain mungkin lagi ngerjain task lain di folder yang sama. Ubah cuma file yang perlu buat task-mu. Sebelum commit cek `git status`, `git add` HANYA file yang kamu ubah (jangan `git add -A`/`.`), jangan reset/checkout/stash perubahan orang lain. Kalau file yang mau kamu ubah kelihatan lagi diubah task lain, bilang ke user dulu.',
   ].join('\n');
   const api = async (p, o) => { const r = await fetch(NAS + p, o); if (!r.ok) throw new Error(`${p} -> ${r.status}`); return r.json(); };
   const lapor = d => api('/api/chat/lapor', { method: 'POST', body: JSON.stringify(d) }).catch(e => (log('chat lapor gagal', e.message), {}));
@@ -50,7 +52,7 @@ module.exports = function mulaiChat({ NAS, KIT, KERJA, CLAUDE, log }) {
   const bunuh = p => { try { spawn('taskkill', ['/T', '/F', '/PID', String(p.pid)], { windowsHide: true }); } catch { try { p.kill(); } catch {} } };
 
   async function jawab(t) {
-    log('chat:', pendek(t.teks, 80));
+    log('chat [' + (t.nama || '-') + ']:', pendek(t.teks, 80));
     for (let coba = 0; coba < 2; coba++) {
       const sesi = coba === 0 ? t.sesi : null;   // sesi lama nggak ketemu -> mulai sesi baru
       const bag = [], langkah = []; let sesiBaru = null, hasil = null, berhenti = false, kirimAkhir = 0, biaya = null;
@@ -81,13 +83,18 @@ module.exports = function mulaiChat({ NAS, KIT, KERJA, CLAUDE, log }) {
     }
   }
 
+  const MAKS = Math.max(1, +process.env.CHAT_MAKS || 3), jalan = new Set();   // room yang lagi dijawab barengan
   (async () => {
     let baru = true;
     for (;;) {
       let ada = false;
-      try {
+      if (jalan.size < MAKS) try {
         const { tugas } = await api('/api/chat/tugas' + (baru ? '?baru=1' : '')); baru = false;
-        if (tugas) { ada = true; await jawab(tugas).catch(async e => { log('chat error', e.stack || e); await lapor({ balas: tugas.balas, teks: '**Error pekerja:** ' + e.message, status: 'gagal' }); }); }
+        if (tugas) {
+          ada = true;
+          const pr = jawab(tugas).catch(async e => { log('chat error', e.stack || e); await lapor({ balas: tugas.balas, teks: '**Error pekerja:** ' + e.message, status: 'gagal' }); });
+          jalan.add(pr); pr.finally(() => jalan.delete(pr));
+        }
       } catch (e) { /* NAS mati / server lama tanpa /api/chat: coba lagi */ }
       await tidur(ada ? 300 : 3000);
     }
