@@ -51,7 +51,7 @@ if (require.main === module) for (const id of process.argv.slice(2)) {
       fs.copyFileSync(path.join(dir, v), path.join(od, v));
       const pv = path.join(od, 'pv', nama + '.mp4'); fs.mkdirSync(path.dirname(pv), { recursive: true });
       const p2 = path.join(dir, 'pv_tmp.mp4');
-      const r2 = jalan('ffmpeg', ['-v', 'error', '-y', '-i', path.join(dir, v), '-vf', 'scale=720:-2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '27', '-maxrate', '1500k', '-bufsize', '3000k', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', p2]);
+      const r2 = jalan('ffmpeg', ['-v', 'error', '-y', '-i', path.join(dir, v), '-vf', 'fps=30,scale=540:-2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '29', '-maxrate', '650k', '-bufsize', '1300k', '-g', '60', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '64k', '-ac', '1', '-movflags', '+faststart', p2]);
       if (r2.code === 0) { fs.copyFileSync(p2, pv); fs.rmSync(p2, { force: true }); }
     }
     const ln = jalan('ffmpeg', ['-hide_banner', '-i', path.join(dir, v), '-af', 'ebur128=framelog=quiet', '-f', 'null', '-']).err.match(/I:\s+(-?[\d.]+) LUFS/);

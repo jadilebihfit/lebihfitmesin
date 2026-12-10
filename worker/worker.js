@@ -127,7 +127,7 @@ async function suaraCartesia(voice, teks, ke, emosi = 'excited', cfg = null) {
 }
 
 // PREVIEW RINGAN buat diputar di app (HP lewat Tailscale lambat kalau muter file asli ~6 Mbps):
-// output/<judul>/pv/<video>.mp4 = 720p ~1.2 Mbps faststart. File asli tetap utuh (dipakai buat download/upload).
+// output/<judul>/pv/<video>.mp4 = 540p 30fps ~0.5 Mbps faststart (HP lewat Funnel: 720p60 masih nge-buffer). File asli tetap utuh (dipakai buat download/upload).
 async function buatPreview(maks = 99) {
   const OUT = path.join(KIT, '..', 'output'); let n = 0;
   let isi; try { isi = fs.readdirSync(OUT); } catch { return; }
@@ -140,8 +140,8 @@ async function buatPreview(maks = 99) {
     if (fs.existsSync(pv)) continue;
     fs.mkdirSync(pvDir, { recursive: true });
     const tmp = path.join(KERJA, 'pv_tmp.mp4');
-    const r = await run('ffmpeg', ['-v', 'error', '-y', '-i', path.join(p, v), '-vf', 'scale=720:-2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '27', '-maxrate', '1500k', '-bufsize', '3000k',
-      '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', tmp]);
+    const r = await run('ffmpeg', ['-v', 'error', '-y', '-i', path.join(p, v), '-vf', 'fps=30,scale=540:-2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '29', '-maxrate', '650k', '-bufsize', '1300k', '-g', '60',
+      '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '64k', '-ac', '1', '-movflags', '+faststart', tmp]);
     if (r.code !== 0) { log('preview gagal', f, r.err.slice(-150)); continue; }
     fs.copyFileSync(tmp, pv); fs.rmSync(tmp, { force: true }); n++;
     log('preview:', f, (fs.statSync(pv).size / 1048576).toFixed(1) + ' MB');

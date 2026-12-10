@@ -90,7 +90,7 @@ async function satu(x) {
   fs.copyFileSync(mp4, path.join(od, x.folder + '.mp4'));
   fs.copyFileSync(path.join(dir, 'thumb.jpg'), path.join(od, x.folder + '.jpg'));
   const pv = path.join(od, 'pv', x.folder + '.mp4'), p2 = path.join(dir, 'pv_tmp.mp4'); fs.mkdirSync(path.dirname(pv), { recursive: true });
-  const r2 = jalan('ffmpeg', ['-v', 'error', '-y', '-i', mp4, '-vf', 'scale=720:-2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '27', '-maxrate', '1500k', '-bufsize', '3000k', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', p2]);
+  const r2 = jalan('ffmpeg', ['-v', 'error', '-y', '-i', mp4, '-vf', 'fps=30,scale=540:-2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '29', '-maxrate', '650k', '-bufsize', '1300k', '-g', '60', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '64k', '-ac', '1', '-movflags', '+faststart', p2]);
   if (r2.code === 0) { fs.copyFileSync(p2, pv); fs.rmSync(p2, { force: true }); }
   const resep = path.join(KIT, 'hasil', x.folder); fs.mkdirSync(resep, { recursive: true });
   fs.copyFileSync(path.join(dir, 'latar.json'), path.join(resep, 'latar.json'));

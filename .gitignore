@@ -40,3 +40,6 @@ studio/chat_files/
 
 studio/brand.json
 studio/brand_output.json
+
+# thumbnail kecil (cache, bisa dibuat ulang)
+studio/.thumbs/

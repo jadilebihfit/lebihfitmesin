@@ -1,6 +1,7 @@
 // DarDerDor Studio (dulu LEBIHFIT Studio) — banyak project/brand dalam 1 tools. Web lokal buat masukin link (raw + referensi opsional), download pakai yt-dlp, lalu analisis.
 // Jalankan: node server.js  -> http://localhost:4321
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+const RINGAN = require('./ringan'), THUMBS = path.join(__dirname, '.thumbs');   // gzip + ETag + thumbnail kecil (HP lewat Funnel lambat)
 const ROOT = path.resolve(__dirname, '..', '..');            // W:\TimACRE_AMARK\00_LEBIHFIT
 const DIRS = { raw: 'raw', referensi: 'referensi', output: 'output' };
 const ANA = path.join(__dirname, 'analisis');                // bahan baca: transkrip + frame per video
@@ -285,9 +286,12 @@ function bahan(job) {
 }
 const namaAman = n => String(n || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^\.+/, '').slice(-80) || 'file';
 
-function sendFile(req, res, file, type) {
+function sendFile(req, res, file, type, w) {
+  if (/html|javascript|manifest|svg/.test(type)) return RINGAN.fileTeks(req, res, file, type);      // teks: gzip + ETag (304 kalau sama)
+  if (w && /^image\//.test(type)) return RINGAN.kecil(THUMBS, file, w, k => sendFile(req, res, k || file, k ? 'image/jpeg' : type));   // ?w=480 -> thumbnail kecil
   fs.stat(file, (err, st) => {
     if (err) { res.writeHead(404); return res.end(); }
+    if (/^image\//.test(type) && RINGAN.sama(req, res, st, { 'Cache-Control': 'private, max-age=86400' })) return;
     const m = /bytes=(\d*)-(\d*)/.exec(req.headers.range || '');
     res.setHeader('Cache-Control', /html|javascript|manifest/.test(type) ? 'no-cache' : 'private, max-age=86400');   // HP via Tailscale: thumbnail/video nggak diunduh ulang
     if (m) {
@@ -329,7 +333,7 @@ function cekLogin(req, res, u, json) {
 
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
-  const json = (o, c = 200) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  const json = (o, c = 200) => RINGAN.teks(req, res, JSON.stringify(o), 'application/json', c);   // gzip + ETag: polling yang datanya sama = 304
   if (cekLogin(req, res, u, json)) return;
   if (CHAT.route(req, res, u, json)) return;   // tab Chat (studio/chat.js)
   if (u.pathname === '/') return sendFile(req, res, path.join(__dirname, 'index.html'), 'text/html; charset=utf-8');
@@ -585,7 +589,7 @@ http.createServer((req, res) => {
   let m = /^\/media\/iklan\/(.+)$/.exec(u.pathname);
   if (m) { const f = safeJoin(IKLAN_ASET, decodeURIComponent(m[1])); const ty = TIPE[path.extname(f || '').toLowerCase()] || (/\.pdf$/i.test(f || '') ? 'application/pdf' : 'video/mp4'); return f ? sendFile(req, res, f, ty) : (res.writeHead(400), res.end()); }
   m = /^\/media\/(raw|referensi|output)\/(.+)$/.exec(u.pathname);
-  if (m) { const f = safeJoin(path.join(ROOT, DIRS[m[1]]), decodeURIComponent(m[2])); const ty = TIPE[path.extname(f || '').toLowerCase()] || 'video/mp4'; return f ? sendFile(req, res, f, ty) : (res.writeHead(400), res.end()); }
+  if (m) { const f = safeJoin(path.join(ROOT, DIRS[m[1]]), decodeURIComponent(m[2])); const ty = TIPE[path.extname(f || '').toLowerCase()] || 'video/mp4'; return f ? sendFile(req, res, f, ty, u.searchParams.get('w')) : (res.writeHead(400), res.end()); }
   m = /^\/frames\/(.+)$/.exec(u.pathname);
   if (m) { const f = safeJoin(ANA, path.join(path.parse(decodeURIComponent(m[1])).name, 'frames.jpg')); return f ? sendFile(req, res, f, 'image/jpeg') : (res.writeHead(400), res.end()); }
   res.writeHead(404); res.end('404');

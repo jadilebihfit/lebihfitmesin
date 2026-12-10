@@ -552,7 +552,7 @@ async function ulang(id){await fetch('/api/ulang',{method:'POST',body:JSON.strin
 const rapiNama=n=>{const m=/^(\d{8})_?(.*)\.[^.]+$/.exec(n);let s=(m?m[2]:n.replace(/\.[^.]+$/,'')).replace(/^\d{6}_/,'').replace(/^lebihfit_/,'').replace(/_/g,' ').trim();return s||n;};
 const tgl=ms=>new Date(ms).toLocaleDateString('id-ID',{day:'numeric',month:'short'})+' '+new Date(ms).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
 const sumber=u=>{if(!u)return'';if(/^upload: /.test(u))return'📤 upload';try{const x=new URL(u);const k=x.hostname.replace('www.','').split('.')[0];const h=(/@[^/]+/.exec(x.pathname)||[''])[0];return({tiktok:'TikTok',instagram:'Instagram',youtube:'YouTube',youtu:'YouTube'}[k]||k)+(h?' '+h:'');}catch{return u.length>40?u.slice(0,40)+'…':u;}};
-function kartu(v){const src='/media/'+cur+'/'+encodeURIComponent(v.name),th=v.thumb?'/media/'+cur+'/'+encodeURIComponent(v.thumb):'';
+function kartu(v){const src='/media/'+cur+'/'+encodeURIComponent(v.name),th=v.thumb?'/media/'+cur+'/'+encodeURIComponent(v.thumb)+'?w=480':'';
  const media=v.audio?'<div class="aud">🎙</div><audio src="'+src+'" controls preload="none"></audio>':'<video src="'+(v.pv?'/media/'+cur+'/'+encodeURIComponent(v.pv):src)+'" '+(th?'poster="'+th+'"':'')+' controls preload="none"></video>';
  return '<div class="b vid">'+media+'<div class="n"><div class="t" title="'+esc(v.name)+'">'+(v.judul?'📁 '+esc(v.judul):esc(rapiNama(v.name)))+'</div><div class="m">'+tgl(v.mtime)+' · '+(v.size/1048576).toFixed(1)+' MB'+(v.audio?' · audio':'')+'</div>'+
  '<div class="aksi"><a class="b mini" href="'+src+'" download title="Unduh">⬇</a>'+(th?'<a class="b mini" href="'+th+'" target="_blank" title="Thumbnail">🖼</a>':'')+
@@ -560,13 +560,13 @@ function kartu(v){const src='/media/'+cur+'/'+encodeURIComponent(v.name),th=v.th
  '<span class="b mini merah" onclick="hapus(\''+cur+'\',\''+esc(v.name)+'\')" title="Hapus">🗑</span></div>'+(cur==='referensi'?pilihPindah({ref:v.name}):'')+'</div>'+
  (v.transkrip||v.frames?'<details><summary>Hasil baca</summary>'+(v.frames?'<img src="/frames/'+encodeURIComponent(v.name)+'" style="width:100%;margin:6px 0">':'')+'<pre>'+esc(v.transkrip)+'</pre></details>':'')+'</div>';}
 // output: 1 kartu = 1 folder (sampul = thumbnail), klik -> isi folder
-function kartuFolder(v){if(!v.judul)return kartu(v);const th=v.thumb?'/media/output/'+encodeURIComponent(v.thumb):'';
+function kartuFolder(v){if(!v.judul)return kartu(v);const th=v.thumb?'/media/output/'+encodeURIComponent(v.thumb)+'?w=480':'';
  return '<div class="b fold'+(v.uploaded?' up':'')+'" role="button" data-j="'+esc(v.judul)+'" onclick="buka(this.dataset.j)"><span class="tab"></span>'+(th?'<img class="cov" src="'+th+'" loading="lazy">':'<div class="cov"></div>')+
  (v.uploaded?'<span class="upbadge">✓ UPLOADED</span>':'')+
  '<div class="n"><div class="t">'+(v.jenis==='carousel'?'🖼 ':v.jenis==='quotes'?'💬 ':v.jenis==='iklan'?'📣 '+(v.iklan.funnel||'')+' · ':'📁 ')+esc(v.jenis==='iklan'?v.iklan.kode+' '+(v.iklan.hook||v.iklan.judul):v.judul)+'</div><div class="m">'+tgl(v.mtime)+' · '+(v.slides?v.slides.length+' slide':'2 file')+'</div>'+upCek(v)+'</div></div>';}
 // carousel / quotes: geser per slide, unduh satu-satu / semua, copy caption
 function isiSlide(v){const u=f=>'/media/output/'+encodeURIComponent(f),S=v.slides;
- return '<div><div class="car" id="car" onscroll="dotCar()">'+S.map((f,i)=>'<div class="sl"><img src="'+u(f)+'" loading="lazy"><span class="no">'+(i+1)+'/'+S.length+'</span><a class="b mini dl" href="'+u(f)+'" download>⬇</a></div>').join('')+'</div>'+
+ return '<div><div class="car" id="car" onscroll="dotCar()">'+S.map((f,i)=>'<div class="sl"><img src="'+u(f)+'?w=1080" loading="lazy"><span class="no">'+(i+1)+'/'+S.length+'</span><a class="b mini dl" href="'+u(f)+'" download>⬇</a></div>').join('')+'</div>'+
   (S.length>1?'<div class="cdots" id="cdots">'+S.map((_,i)=>'<i class="'+(i?'':'on')+'"></i>').join('')+'</div>':'<div style="height:10px"></div>')+
   '<div class="aksi"><span class="b mini kuning" onclick="unduhSemua()">⬇ Unduh '+(S.length>1?'semua ('+S.length+' slide)':'gambar')+'</span>'+(v.caption?'<span class="b mini" onclick="copyCap(this)">📋 Copy caption</span>':'')+'</div>'+
   '<div class="'+(v.uploaded?'fold up':'')+'" style="border:0;background:none">'+upCek(v)+'</div>'+
@@ -587,9 +587,9 @@ async function copyAd(b,i){const L=['PRIMARY TEXT','HEADLINE','DESCRIPTION','CAL
  try{await navigator.clipboard.writeText(t);}catch{const e=document.createElement('textarea');e.value=t;document.body.appendChild(e);e.select();document.execCommand('copy');e.remove();}b.textContent='✓ Ke-copy';setTimeout(()=>b.textContent=o,1600);}
 function isiFolder(v){return isiFolder0(v)+teksAds(v)+(v.judul&&BRANDS.length>1?'<div style="grid-column:1/-1">'+pilihPindah({judul:v.judul})+'</div>':'');}
 function isiFolder0(v){if(v.slides)return isiSlide(v);const src='/media/output/'+encodeURIComponent(v.name),th=v.thumb?'/media/output/'+encodeURIComponent(v.thumb):'';const nm=s=>esc(s.split('/').pop());
- return '<div class="b vid isi"><video src="'+(v.pv?'/media/output/'+encodeURIComponent(v.pv):src)+'" '+(th?'poster="'+th+'"':'')+' controls preload="none"></video><div class="n"><div class="t" style="text-transform:none">🎬 '+nm(v.name)+'</div><div class="m">Video · '+(v.size/1048576).toFixed(1)+' MB</div>'+
+ return '<div class="b vid isi"><video src="'+(v.pv?'/media/output/'+encodeURIComponent(v.pv):src)+'" '+(th?'poster="'+th+'?w=720"':'')+' controls preload="none"></video><div class="n"><div class="t" style="text-transform:none">🎬 '+nm(v.name)+'</div><div class="m">Video · '+(v.size/1048576).toFixed(1)+' MB</div>'+
   '<div class="aksi"><a class="b mini kuning" href="'+src+'" download>⬇ Unduh video</a></div>'+(v.judul?'<div class="'+(v.uploaded?'fold up':'')+'" style="border:0;background:none">'+upCek(v)+'</div>':'')+'</div></div>'+
-  (th?'<div class="b vid isi"><a href="'+th+'" target="_blank"><img class="th" src="'+th+'"></a><div class="n"><div class="t" style="text-transform:none">🖼 '+nm(v.thumb)+'</div><div class="m">Thumbnail</div>'+
+  (th?'<div class="b vid isi"><a href="'+th+'" target="_blank"><img class="th" src="'+th+'?w=720" loading="lazy"></a><div class="n"><div class="t" style="text-transform:none">🖼 '+nm(v.thumb)+'</div><div class="m">Thumbnail</div>'+
   '<div class="aksi"><a class="b mini kuning" href="'+th+'" download>⬇ Unduh thumbnail</a></div></div></div>':'');}
 async function hapusFolder(){if(!sub||!confirm('Hapus folder "'+sub+'"?\nVideo + thumbnail di dalamnya ikut kehapus.'))return;const v=(files.output||[]).find(x=>x.judul===sub);if(!v)return;
  const r=await fetch('/api/hapus',{method:'POST',body:JSON.stringify({folder:'output',file:v.name})});const j=await r.json();if(!r.ok)return alert(j.error||'gagal');sub=null;load();}
@@ -626,7 +626,7 @@ function beranda(run){
  $('#week').h=w;
  $('#qtile').h=`<div class="big">${aktif}</div><h3>Antrian</h3><div class="lime" style="font-size:13px">${aktif?aktif+' lagi jalan':jobs.length+' job'}</div>`;
  let st=0;for(let d=new Date(now);perHari[hariKey(d)];d.setDate(d.getDate()-1))st++;
- const tb=out[0]&&out[0].thumb?'/media/output/'+encodeURIComponent(out[0].thumb):'';
+ const tb=out[0]&&out[0].thumb?'/media/output/'+encodeURIComponent(out[0].thumb)+'?w=480':'';
  $('#streak').h=(tb?`<div class="tr" style="background-image:url('${tb}')"></div>`:'')+`<div class="txt"><h3>${st?'Gas terus!':'Yuk bikin!'}</h3><p>${st?st+' hari berturut-turut ada video baru':'Belum ada video hari ini'}</p><div class="sd">${Array.from({length:7},(_,i)=>`<i class="${i<Math.min(st,7)?'on':''}"></i>`).join('')}</div></div>`;
  const PAk=P.akun.filter(a=>brOf(a)===BR);$('#pantaus').textContent=PAk.length?`${PAk.length} akun dipantau · ${P.cookies?'cookies ✓':'cookies belum ada'}`:'Reels baru otomatis masuk referensi.';
 }
@@ -647,7 +647,7 @@ function render(){
     $('#ofil').style.display='flex';
     $('#ft').textContent='Output · '+(OF==='iklan'?'Iklan':'Organik')+(OSUB?' · '+NM[OSUB].slice(3):'');$('#ft')._h=null;
     if(!OSUB){   // tingkat 1: folder per jenis
-     const fold=(k,A)=>{const th=A[0]&&A[0].thumb?'/media/output/'+encodeURIComponent(A[0].thumb):'';
+     const fold=(k,A)=>{const th=A[0]&&A[0].thumb?'/media/output/'+encodeURIComponent(A[0].thumb)+'?w=480':'';
       const m=OF==='iklan'?A.length+' iklan · '+FN.map(f=>f+' '+A.filter(v=>v.iklan.funnel===f).length).join(' · '):A.length+' konten';
       return '<div class="b fold grp" role="button" onclick="bukaIk(\''+k+'\')">'+(th?'<img class="cov" src="'+th+'" loading="lazy">':'<div class="cov"></div>')+'<div class="n"><div class="t">'+NM[k]+'</div><div class="m">'+m+'</div></div></div>';};
      $('#list').h=Object.keys(G).map(k=>fold(k,G[k])).join('');}
