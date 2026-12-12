@@ -1,5 +1,7 @@
 // INSTAGRAM di Studio: posting dari Output + auto-balas komen (kata kunci per postingan) + kirim DM otomatis.
-// Jalur resmi "Instagram API with Instagram Login" (graph.instagram.com). TIDAK pakai password IG.
+// Jalur resmi "Instagram API with Unified Login" (Facebook Login for Business + config_id, graph.facebook.com).
+// App Meta baru (2026) tidak bisa lagi pakai "Instagram Login". Token = system-user token milik portfolio bisnis,
+// tidak kadaluarsa. TIDAK pakai password IG. Akun IG tidak perlu disambung ke Facebook Page.
 //
 // Data:
 //   <ROOT>/_rahasia/ig.json                 -> app id/secret, verify token, token akun per brand (RAHASIA, di luar repo)
@@ -10,8 +12,7 @@
 // Rute publik (dipanggil Meta lewat Funnel, tanpa login Studio): /ig/webhook, /ig/callback, /ig/f/<token>/<file>
 // Rute lain di belakang login Studio: /ig (halaman), /api/ig/*
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
-const VER = 'v27.0', G = 'https://graph.instagram.com/' + VER;
-const SCOPE = 'instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments,instagram_business_content_publish';
+const VER = 'v27.0', G = 'https://graph.facebook.com/' + VER;
 const PUBLIK = 'https://darderdor.tail7d0759.ts.net';   // alamat Funnel Studio (redirect OAuth, webhook, file buat diambil IG)
 
 module.exports = function (opsi) {
@@ -65,22 +66,25 @@ module.exports = function (opsi) {
   }
   async function tukarKode(kode, brand) {
     const c = cfg();
-    const r = await api('POST', 'https://api.instagram.com/oauth/access_token', { form: { client_id: c.appId, client_secret: c.appSecret, grant_type: 'authorization_code', redirect_uri: redirectUri(), code: kode } });
-    const d = (r.data && r.data[0]) || r, pendek = d.access_token;
-    const p = await api('GET', `https://graph.instagram.com/access_token?grant_type=ig_exchange_token&client_secret=${encodeURIComponent(c.appSecret)}&access_token=${encodeURIComponent(pendek)}`);
-    const me = await api('GET', G + '/me?fields=user_id,username,name,profile_picture_url,followers_count,media_count', { token: p.access_token });
-    c.akun[brand] = { id: String(me.user_id || d.user_id), username: me.username, nama: me.name || '', foto: me.profile_picture_url || '', token: p.access_token, kadaluarsa: Date.now() + (p.expires_in || 5184000) * 1000, dibuat: Date.now() };
+    const r = await api('GET', `${G}/oauth/access_token?client_id=${encodeURIComponent(c.appId)}&client_secret=${encodeURIComponent(c.appSecret)}&redirect_uri=${encodeURIComponent(redirectUri())}&code=${encodeURIComponent(kode)}`);
+    const token = r.access_token; if (!token) throw new Error('Meta tidak mengirim token');
+    const L = await api('GET', G + '/me/assigned_instagram_accounts?fields=id,username', { token });
+    const daftar = L.data || []; if (!daftar.length) throw new Error('Tidak ada akun IG yang dibagikan. Ulangi Hubungkan dan centang akun IG-nya.');
+    const pilih = daftar.find(x => x.username && x.username.toLowerCase() === amanBrand(brand).toLowerCase()) || daftar[0];
+    let me = {}; try { me = await api('GET', `${G}/${pilih.id}?fields=id,username,name,profile_picture_url,followers_count,media_count`, { token }); } catch {}
+    c.akun[brand] = { id: String(pilih.id), username: me.username || pilih.username, nama: me.name || '', foto: me.profile_picture_url || '', token, sistem: true,
+      kadaluarsa: r.expires_in ? Date.now() + r.expires_in * 1000 : 0, dibuat: Date.now(), lain: daftar.filter(x => x.id !== pilih.id).map(x => x.username) };
     simpanCfg(c);
     // langganan webhook komen + DM buat akun ini
-    try { await api('POST', `${G}/${c.akun[brand].id}/subscribed_apps?subscribed_fields=comments,messages`, { token: p.access_token }); c.akun[brand].langganan = true; simpanCfg(c); }
+    try { await api('POST', `${G}/${c.akun[brand].id}/subscribed_apps?subscribed_fields=comments,messages`, { token }); c.akun[brand].langganan = true; simpanCfg(c); }
     catch (e) { log(brand, { jenis: 'error', pesan: 'Gagal langganan webhook: ' + e.message }); }
-    log(brand, { jenis: 'info', pesan: 'Akun @' + me.username + ' terhubung' });
+    log(brand, { jenis: 'info', pesan: 'Akun @' + c.akun[brand].username + ' terhubung' });
     return c.akun[brand];
   }
   async function segarkanToken() {   // token panjang 60 hari: diperpanjang kalau sisa < 20 hari (umur > 24 jam)
     const c = cfg(); let ubah = false;
     for (const [b, a] of Object.entries(c.akun)) {
-      if (!a.token || a.kadaluarsa - Date.now() > 20 * 864e5 || Date.now() - (a.diperbarui || a.dibuat) < 864e5) continue;
+      if (!a.token || a.sistem || a.kadaluarsa - Date.now() > 20 * 864e5 || Date.now() - (a.diperbarui || a.dibuat) < 864e5) continue;
       try { const r = await api('GET', `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(a.token)}`);
         a.token = r.access_token; a.kadaluarsa = Date.now() + (r.expires_in || 5184000) * 1000; a.diperbarui = Date.now(); ubah = true; log(b, { jenis: 'info', pesan: 'Token IG diperpanjang' }); }
       catch (e) { log(b, { jenis: 'error', pesan: 'Gagal perpanjang token: ' + e.message }); }
@@ -104,7 +108,7 @@ module.exports = function (opsi) {
 
   async function prosesKomen(b, v, ujiCoba) {
     const a = ujiCoba ? null : tokenB(b);
-    const kid = String(v.id || ''), dari = v.from || {}, mediaId = String((v.media && v.media.id) || v.media_id || '');
+    const kid = String(v.id || v.comment_id || ''), dari = v.from || {}, mediaId = String((v.media && v.media.id) || v.media_id || '');
     if (!ujiCoba) {
       if (!kid || String(dari.id) === String(a.id)) return { lewat: 'komen sendiri' };
       if (v.parent_id) return { lewat: 'balasan di dalam thread' };
@@ -254,18 +258,18 @@ module.exports = function (opsi) {
     const gagal = e => json({ error: e.message, detail: e.detail }, 400);
     if (p === '/api/ig/status') {
       const c = cfg(), a = c.akun[b];
-      json({ brand: b, app: !!(c.appId && c.appSecret), appId: c.appId || '', verify: c.verify, webhook: PUBLIK + '/ig/webhook', callback: redirectUri(), webhookTerakhir: c.webhookTerakhir || 0,
+      json({ brand: b, app: !!(c.appId && c.appSecret && c.configId), appId: c.appId || '', configId: c.configId || '', verify: c.verify, webhook: PUBLIK + '/ig/webhook', callback: redirectUri(), webhookTerakhir: c.webhookTerakhir || 0,
         akun: a ? { username: a.username, nama: a.nama, foto: a.foto, kadaluarsa: a.kadaluarsa, langganan: !!a.langganan } : null, proses: Object.entries(proses).map(([id, s]) => ({ id, ...s })).filter(s => !s.selesai || Date.now() - s.selesai < 3600e3) });
       return true;
     }
     if (p === '/api/ig/setup' && req.method === 'POST') {
       bacaBody(req).then(buf => { const d = jsonDari(buf), c = cfg();
-        if (d.appId) c.appId = String(d.appId).trim(); if (d.appSecret) c.appSecret = String(d.appSecret).trim(); simpanCfg(c); json({ ok: 1 }); }).catch(gagal);
+        if (d.appId) c.appId = String(d.appId).trim(); if (d.appSecret) c.appSecret = String(d.appSecret).trim(); if (d.configId) c.configId = String(d.configId).trim(); simpanCfg(c); json({ ok: 1 }); }).catch(gagal);
       return true;
     }
     if (p === '/api/ig/hubungkan') {
-      const c = cfg(); if (!c.appId) return json({ error: 'Isi App ID & App Secret dulu' }, 400), true;
-      res.writeHead(302, { Location: `https://www.instagram.com/oauth/authorize?force_reauth=true&client_id=${encodeURIComponent(c.appId)}&redirect_uri=${encodeURIComponent(redirectUri())}&response_type=code&scope=${SCOPE}&state=${stateBuat(b)}` }); res.end();
+      const c = cfg(); if (!c.appId || !c.configId) return json({ error: 'Isi App ID, App Secret & Configuration ID dulu' }, 400), true;
+      res.writeHead(302, { Location: `https://www.facebook.com/${VER}/dialog/oauth?client_id=${encodeURIComponent(c.appId)}&config_id=${encodeURIComponent(c.configId)}&redirect_uri=${encodeURIComponent(redirectUri())}&response_type=code&override_default_response_type=true&state=${stateBuat(b)}` }); res.end();
       return true;
     }
     if (p === '/api/ig/putus' && req.method === 'POST') { const c = cfg(); delete c.akun[b]; simpanCfg(c); log(b, { jenis: 'info', pesan: 'Akun diputus dari Studio' }); json({ ok: 1 }); return true; }

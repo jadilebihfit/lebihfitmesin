@@ -80,7 +80,7 @@ async function muat(){
 }
 function gambarAkun(){const a=ST.akun;
   $('#akunBox').innerHTML=a?`<div class="akun"><img src="${esc(a.foto)}" onerror="this.style.visibility='hidden'"><div style="flex:1"><b>@${esc(a.username)}</b><div class="hint">${a.langganan?'<span class="ok">● auto-balas aktif</span>':'<span class="err">● webhook belum langganan</span>'} · token sampai ${new Date(a.kadaluarsa).toLocaleDateString('id-ID')}${ST.webhookTerakhir?' · notif terakhir '+waktu(ST.webhookTerakhir):''}</div></div></div>`
-   :`<b>Belum terhubung</b><div class="hint">Buka tab Pengaturan: isi App ID & Secret dari Meta, lalu tekan "Hubungkan Instagram". Tanpa password IG.</div>`}
+   :`<b>Belum terhubung</b><div class="hint">Buka tab Pengaturan: isi App ID, Secret & Configuration ID dari Meta, lalu tekan "Hubungkan Instagram". Tanpa password IG.</div>`}
 function tab(t){TAB=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));({post:tPost,baru:tBaru,log:tLog,atur:tAtur})[t]()}
 
 // ---------- editor aturan (dipakai di Postingan & Posting baru) ----------
@@ -149,22 +149,24 @@ async function tLog(){const L=await api('/api/ig/log');
 // ---------- tab Pengaturan ----------
 function tAtur(){const s=ST;
   $('#isi').innerHTML=`<div class="b"><h3 style="margin:0 0 6px">1. Aplikasi Meta</h3>
-   <ol><li>Buka <a href="https://developers.facebook.com/apps" target="_blank">developers.facebook.com/apps</a> → <b>Create app</b> → pilih use case <b>"Manage messaging & content on Instagram"</b>.</li>
-   <li>Di menu <b>Instagram → API setup with Instagram business login</b>: salin <b>Instagram app ID</b> & <b>Instagram app secret</b> ke kolom di bawah.</li>
+   <ol><li>Buka <a href="https://developers.facebook.com/apps" target="_blank">developers.facebook.com/apps</a> → <b>Create app</b> → use case <b>"Manage messaging & content on Instagram"</b> → sambungkan ke business portfolio.</li>
+   <li>Menu <b>Use cases → Instagram API → API setup with Unified login</b> → <b>Create new configuration</b> (template bawaan). Salin <b>Configuration ID</b>.</li>
+   <li>Redirect URL di bagian yang sama: <code class="copy" onclick="salin(this.textContent)">${esc(s.callback)}</code></li>
    <li>Bagian <b>Configure webhooks</b>: Callback URL <code class="copy" onclick="salin(this.textContent)">${esc(s.webhook)}</code> · Verify token <code class="copy" onclick="salin(this.textContent)">${esc(s.verify)}</code> → Verify and save → nyalakan field <b>comments</b> & <b>messages</b>.</li>
-   <li>Bagian <b>Set up Instagram business login</b> → Business login settings → OAuth redirect URI: <code class="copy" onclick="salin(this.textContent)">${esc(s.callback)}</code></li>
+   <li><b>App settings → Basic</b>: salin <b>App ID</b> & <b>App secret</b>.</li>
    <li>Akun IG harus akun <b>Profesional</b> (Bisnis/Kreator) dan <b>publik</b>.</li></ol>
    <div class="hint">Ketuk teks kode untuk menyalin.</div>
-   <label>Instagram app ID</label><input id="appId" value="${esc(s.appId)}" placeholder="angka">
-   <label>Instagram app secret</label><input id="appSecret" type="password" placeholder="${s.app?'(tersimpan, isi lagi kalau mau ganti)':'rahasia dari Meta'}">
+   <label>App ID</label><input id="appId" value="${esc(s.appId)}" placeholder="angka">
+   <label>App secret</label><input id="appSecret" type="password" placeholder="${s.app?'(tersimpan, isi lagi kalau mau ganti)':'rahasia dari Meta'}">
+   <label>Configuration ID</label><input id="configId" value="${esc(s.configId||'')}" placeholder="angka">
    <button class="btn" style="margin-top:12px" onclick="simpanApp()">Simpan</button></div>
   <div class="b"><h3 style="margin:0 0 6px">2. Hubungkan akun Instagram</h3>
-   <div class="hint" style="margin-bottom:10px">Login lewat halaman resmi Instagram. Password tidak pernah lewat Studio.</div>
+   <div class="hint" style="margin-bottom:10px">Login lewat halaman resmi Facebook, lalu pilih akun Instagram yang mau dibagikan. Password tidak pernah lewat Studio.</div>
    ${s.akun?`<div class="row"><span class="ok" style="flex:1">● @${esc(s.akun.username)} terhubung</span><button class="btn abu" onclick="location.href='/api/ig/hubungkan?brand='+BR">Hubungkan ulang</button><button class="btn mer" onclick="putus()">Putus</button></div>`
    :`<button class="btn" ${s.app?'':'disabled'} onclick="location.href='/api/ig/hubungkan?brand='+BR">Hubungkan Instagram</button>`}</div>
   <div class="b"><h3 style="margin:0 0 6px">3. Supaya bisa membalas semua orang</h3>
-   <div class="hint">Selama app Meta masih mode pengembangan, auto-balas cuma jalan untuk akun yang punya peran di app (tester). Untuk umum: Meta minta <b>App Review</b> (izin instagram_business_manage_comments & instagram_business_manage_messages, Advanced Access) + verifikasi bisnis, lalu app diubah ke <b>Live</b>.</div></div>`}
-async function simpanApp(){try{await api('/api/ig/setup',{appId:$('#appId').value,appSecret:$('#appSecret').value});ST=await api('/api/ig/status');toast('Tersimpan');tAtur()}catch(e){alert(e.message)}}
+   <div class="hint">Buat akun IG sendiri cukup <b>Standard Access</b> (tanpa App Review). Supaya notifikasi komen dari orang lain masuk, app Meta harus diubah ke <b>Live</b> (menu Publish). Butuh Privacy Policy URL.</div></div>`}
+async function simpanApp(){try{await api('/api/ig/setup',{appId:$('#appId').value,appSecret:$('#appSecret').value,configId:$('#configId').value});ST=await api('/api/ig/status');toast('Tersimpan');tAtur()}catch(e){alert(e.message)}}
 async function putus(){if(!confirm('Putus akun IG dari Studio?'))return;await api('/api/ig/putus',{});ST=await api('/api/ig/status');gambarAkun();tAtur()}
 muat().catch(e=>{$('#akunBox').innerHTML='<span class="err">'+esc(e.message)+'</span>'});
 </script></body></html>
