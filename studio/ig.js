@@ -12,6 +12,7 @@
 // Rute publik (dipanggil Meta lewat Funnel, tanpa login Studio): /ig/webhook, /ig/callback, /ig/f/<token>/<file>
 // Rute lain di belakang login Studio: /ig (halaman), /api/ig/*
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), { spawn } = require('child_process');
+try { require('dns').setDefaultResultOrder('ipv4first'); } catch {}   // Docker NAS tanpa IPv6: fetch ke Meta bisa "fetch failed"
 const VER = 'v27.0', G = 'https://graph.facebook.com/' + VER;
 const PUBLIK = 'https://darderdor.tail7d0759.ts.net';   // alamat Funnel Studio (redirect OAuth, webhook, file buat diambil IG)
 
@@ -48,7 +49,8 @@ module.exports = function (opsi) {
     if (token) h.Authorization = 'Bearer ' + token;
     if (body) { h['Content-Type'] = 'application/json'; isi = JSON.stringify(body); }
     if (form) { h['Content-Type'] = 'application/x-www-form-urlencoded'; isi = new URLSearchParams(form).toString(); }
-    const r = await fetch(url, { method: metode, headers: h, body: isi });
+    let r; try { r = await fetch(url, { method: metode, headers: h, body: isi }); }
+    catch (e) { const c = e.cause || {}; throw new Error('Koneksi ke Meta gagal: ' + (c.code || c.message || e.message) + ' (' + new URL(url).host + ')'); }
     const t = await r.text(); let j; try { j = JSON.parse(t); } catch { j = { raw: t.slice(0, 300) }; }
     if (!r.ok || j.error) { const e = new Error((j.error && (j.error.error_user_msg || j.error.message)) || ('HTTP ' + r.status)); e.detail = j.error || j; throw e; }
     return j;
