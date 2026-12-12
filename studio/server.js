@@ -2,7 +2,7 @@
 // Jalankan: node server.js  -> http://localhost:4321
 const http = require('http'), fs = require('fs'), path = require('path'), { spawn } = require('child_process');
 const RINGAN = require('./ringan'), THUMBS = path.join(__dirname, '.thumbs');   // gzip + ETag + thumbnail kecil (HP lewat Funnel lambat)
-const ROOT = path.resolve(__dirname, '..', '..');            // W:\TimACRE_AMARK\00_LEBIHFIT
+const ROOT = path.resolve(__dirname, '..', '..');            // W:\TimACRE_AMARK\DarDerDor Studio
 const DIRS = { raw: 'raw', referensi: 'referensi', output: 'output' };
 const ANA = path.join(__dirname, 'analisis');                // bahan baca: transkrip + frame per video
 const JOBS = path.join(__dirname, 'jobs.json');
@@ -21,7 +21,7 @@ const TIPE = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png',
 // studio/brand.json = daftar brand; job.brand = id brand (job lama tanpa brand = lebihfit);
 // output/<folder> & referensi/<file> tetap di folder bersama, brand-nya dicatat di studio/brand_output.json
 //   (kunci "<folder output>" / "referensi/<file>"; tanpa catatan = lebihfit).
-// USER: brain + rules (PANDUAN) SAMA buat semua project, MEMORY beda per project -> 00_LEBIHFIT/project/<id>/MEMORY.md (di luar repo).
+// USER: brain + rules (PANDUAN) SAMA buat semua project, MEMORY beda per project -> DarDerDor Studio/project/<id>/MEMORY.md (di luar repo).
 const BRANDF = path.join(__dirname, 'brand.json'), BRAND_OUT = path.join(__dirname, 'brand_output.json'), BRAND0 = 'lebihfit';
 const WARNA = ['#C6F432', '#3DE0F2', '#FF7AB6', '#FFA53D', '#B79CFF', '#FFD93D'];
 let brands = (() => { try { const b = JSON.parse(fs.readFileSync(BRANDF, 'utf8')); if (Array.isArray(b) && b.some(x => x.id === BRAND0)) return b; } catch {}
@@ -605,6 +605,7 @@ for (const d of [ROOT, __dirname, ANA]) try { fs.unlinkSync(path.join(d, '_tes_i
 // binary Linux di _kit/.tailscale/bin, state (kunci login) di _kit/.tailscale/state — jangan di-commit
 const TSDIR = path.join(__dirname, '..', '.tailscale'), TSBIN = path.join(TSDIR, 'bin'), TSSOCK = '/tmp/tailscaled.sock';
 let ts = { status: 'tidak dipasang', login: '', ip: '', nama: '' };
+const TS_NAMA = 'darderdor';   // nama perangkat Tailscale = alamat web https://darderdor.<tailnet>.ts.net (dulu lebihfit)
 const tsc = (args, onLine) => run(path.join(TSBIN, 'tailscale'), ['--socket=' + TSSOCK, ...args], onLine);
 async function tsCek() {
   const r = await tsc(['status', '--json', '--peers=false']);   // tanpa daftar device lain: output kecil (tail run() cuma 4000 huruf)
@@ -620,8 +621,13 @@ async function mulaiTailscale() {
   d.on('exit', c => { ts.status = 'mati (kode ' + c + ')'; });
   await new Promise(r => setTimeout(r, 4000));
   // up: kalau belum login, keluar link login -> ditampilkan di /api/tailscale
-  tsc(['up', '--hostname=lebihfit', '--timeout=0'], l => { const m = /https:\/\/login\.tailscale\.com\/\S+/.exec(l); if (m) { ts.login = m[0]; ts.status = 'perlu login'; } })
-    .then(async () => { ts.login = ''; await tsCek(); await tsc(['serve', '--bg', '--http=80', 'http://127.0.0.1:' + PORT]);
+  // USER 2026-12-10: alamat web/PWA ganti dari lebihfit.<tailnet>.ts.net -> darderdor.<tailnet>.ts.net (alamat lama otomatis mati)
+  tsc(['up', '--hostname=' + TS_NAMA, '--timeout=0'], l => { const m = /https:\/\/login\.tailscale\.com\/\S+/.exec(l); if (m) { ts.login = m[0]; ts.status = 'perlu login'; } })
+    .then(async () => { ts.login = ''; await tsc(['set', '--hostname=' + TS_NAMA]);
+      // tunggu nama DNS baru kepakai dulu: kalau funnel dipasang sebelum itu, sertifikat & config serve nyangkut di nama lama -> HTTPS publik gagal TLS (kejadian 2026-12-12)
+      for (let i = 0; i < 30; i++) { await tsCek(); if (ts.nama.startsWith(TS_NAMA + '.')) break; await new Promise(r => setTimeout(r, 2000)); }
+      await tsc(['serve', 'reset']);
+      await tsc(['serve', '--bg', '--http=80', 'http://127.0.0.1:' + PORT]);
       // HTTPS publik lewat Funnel (bisa dibuka tanpa Tailscale, kayak Magnolia) — dikunci password (akses.txt).
       // Belum ada password -> cuma Serve (privat tailnet), biar Studio nggak kebuka bebas ke internet.
       ts.https = 'mencoba';
