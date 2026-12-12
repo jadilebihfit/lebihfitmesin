@@ -79,7 +79,7 @@ async function muat(){
   tab(ST.akun?TAB:'atur');
 }
 function gambarAkun(){const a=ST.akun;
-  $('#akunBox').innerHTML=a?`<div class="akun"><img src="${esc(a.foto)}" onerror="this.style.visibility='hidden'"><div style="flex:1"><b>@${esc(a.username)}</b><div class="hint">${a.langganan?'<span class="ok">● auto-balas aktif</span>':'<span class="err">● webhook belum langganan</span>'} · token sampai ${new Date(a.kadaluarsa).toLocaleDateString('id-ID')}${ST.webhookTerakhir?' · notif terakhir '+waktu(ST.webhookTerakhir):''}</div></div></div>`
+  $('#akunBox').innerHTML=a?`<div class="akun"><img src="${esc(a.foto)}" onerror="this.style.visibility='hidden'"><div style="flex:1"><b>@${esc(a.username)}</b><div class="hint">${a.langganan?'<span class="ok">● auto-balas aktif</span>':'<span class="err">● webhook belum langganan</span>'} · ${a.kadaluarsa?'token sampai '+new Date(a.kadaluarsa).toLocaleDateString('id-ID'):'token permanen'}${ST.webhookTerakhir?' · notif terakhir '+waktu(ST.webhookTerakhir):''}</div></div></div>`
    :`<b>Belum terhubung</b><div class="hint">Buka tab Pengaturan: isi App ID, Secret & Configuration ID dari Meta, lalu tekan "Hubungkan Instagram". Tanpa password IG.</div>`}
 function tab(t){TAB=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));({post:tPost,baru:tBaru,log:tLog,atur:tAtur})[t]()}
 
