@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0b"><link rel="icon" href="/app/icon-192.png?v=2">
+<title>Instagram · DarDerDor Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0b0b;--card:#181818;--card2:#222;--line:#2b2b2b;--lime:#C6F432;--ink:#f4f4f4;--mut:#8b8b8b;--pk:#ff5c7c;--amb:#ffc83d}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 15px/1.45 Inter,system-ui,sans-serif}
+a{color:var(--lime)}
+.w{max-width:560px;margin:0 auto;padding:16px 14px 80px}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.top h1{font:800 21px/1.1 Inter;margin:0;flex:1}
+.ib{background:var(--card2);border:0;color:var(--ink);border-radius:99px;padding:9px 14px;font:700 14px Inter;cursor:pointer;text-decoration:none}
+select,input,textarea{width:100%;background:#111;border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:10px 12px;font:500 15px Inter}
+textarea{min-height:84px;resize:vertical}
+label{display:block;font-weight:700;font-size:13px;color:var(--mut);margin:12px 0 5px}
+.hint{font-size:12.5px;color:var(--mut);margin-top:4px}
+.b{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:12px}
+.tabs{display:flex;gap:6px;overflow:auto;margin-bottom:12px}
+.tabs button{flex:none;background:var(--card2);color:var(--mut);border:0;border-radius:99px;padding:9px 14px;font:700 14px Inter;cursor:pointer}
+.tabs button.on{background:var(--lime);color:#111}
+.btn{background:var(--lime);color:#111;border:0;border-radius:12px;padding:11px 16px;font:800 15px Inter;cursor:pointer}
+.btn.abu{background:var(--card2);color:var(--ink)}.btn.mer{background:var(--pk);color:#111}
+.btn:disabled{opacity:.5}
+.row{display:flex;gap:8px;align-items:center}
+.akun{display:flex;gap:12px;align-items:center}.akun img{width:52px;height:52px;border-radius:50%;object-fit:cover;background:#333}
+.ok{color:var(--lime)}.err{color:var(--pk)}.mut{color:var(--mut)}
+.post{display:flex;gap:12px;cursor:pointer;align-items:flex-start}
+.post img,.post .ph{width:74px;height:74px;border-radius:12px;object-fit:cover;background:#2a2a2a;flex:none}
+.post .tx{flex:1;min-width:0}.post .cap{font-size:13.5px;color:#cfcfcf;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bad{display:inline-block;font-size:12px;font-weight:800;border-radius:99px;padding:2px 9px;margin-top:6px}
+.bad.on{background:var(--lime);color:#111}.bad.off{background:#2a2a2a;color:var(--mut)}
+.sw{display:flex;align-items:center;gap:10px;font-weight:700;cursor:pointer;margin-top:4px}
+.sw input{width:20px;height:20px;accent-color:var(--lime)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.it{position:relative;border-radius:12px;overflow:hidden;cursor:pointer;aspect-ratio:4/5;background:#222;border:2px solid transparent}
+.it.on{border-color:var(--lime)}.it img{width:100%;height:100%;object-fit:cover}
+.it span{position:absolute;left:6px;bottom:6px;font-size:11px;font-weight:800;background:#000a;padding:2px 7px;border-radius:99px}
+.sl{display:flex;gap:6px;overflow:auto;margin-top:8px}.sl img{width:64px;height:80px;object-fit:cover;border-radius:8px;opacity:.35;cursor:pointer;border:2px solid transparent}.sl img.on{opacity:1;border-color:var(--lime)}
+.log{font-size:13.5px;border-bottom:1px solid var(--line);padding:9px 0}.log:last-child{border:0}
+.log b{font-weight:800}.log .t{color:var(--mut);font-size:12px}
+code{background:#111;border:1px solid var(--line);border-radius:8px;padding:2px 6px;font-size:12.5px;word-break:break-all}
+.copy{cursor:pointer}
+.tes{background:#111;border-radius:12px;padding:10px;margin-top:8px;font-size:13.5px;white-space:pre-wrap}
+ol{padding-left:20px;margin:6px 0}ol li{margin:5px 0;font-size:14px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--lime);color:#111;font-weight:800;padding:10px 16px;border-radius:99px;display:none;z-index:9}
+.modal{position:fixed;inset:0;background:#000c;display:none;align-items:flex-end;justify-content:center;z-index:5}
+.modal .in{background:var(--bg);border:1px solid var(--line);border-radius:22px 22px 0 0;max-width:560px;width:100%;max-height:92vh;overflow:auto;padding:16px}
+</style></head><body>
+<div class="w">
+ <div class="top"><a class="ib" href="/">← Studio</a><h1>Instagram</h1><select id="brand" style="width:auto" onchange="gantiBrand()"></select></div>
+ <div class="b" id="akunBox">Memuat…</div>
+ <div class="tabs" id="tabs">
+  <button data-t="post" onclick="tab('post')">Postingan</button>
+  <button data-t="baru" onclick="tab('baru')">Posting baru</button>
+  <button data-t="log" onclick="tab('log')">Riwayat</button>
+  <button data-t="atur" onclick="tab('atur')">Pengaturan</button>
+ </div>
+ <div id="isi"></div>
+</div>
+<div class="modal" id="modal" onclick="if(event.target===this)tutup()"><div class="in" id="modalIn"></div></div>
+<div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const Q=new URLSearchParams(location.search);let BR=Q.get('brand')||localStorage.getItem('brand')||'jadianakpinter',ST=null,TAB='post',POST=null,OUTP=null;
+function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2600)}
+async function api(u,body){const r=await fetch(u+(u.includes('?')?'&':'?')+'brand='+encodeURIComponent(BR),body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+  const j=await r.json().catch(()=>({error:'HTTP '+r.status}));if(r.status===401&&j.login){location.href='/';throw new Error('login')}if(j.error)throw new Error(j.error);return j}
+const salin=t=>{navigator.clipboard.writeText(t);toast('Disalin')};
+function gantiBrand(){BR=$('#brand').value;history.replaceState(0,'','/ig?brand='+BR);POST=OUTP=null;muat()}
+const waktu=t=>new Date(t).toLocaleString('id-ID',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+
+async function muat(){
+  try{const b=await fetch('/api/brand').then(r=>r.json());$('#brand').innerHTML=(b.list||[]).map(x=>`<option value="${esc(x.id)}"${x.id===BR?' selected':''}>${esc(x.nama||x.id)}</option>`).join('')}catch{}
+  ST=await api('/api/ig/status');gambarAkun();
+  if(Q.get('ok')){toast('Instagram terhubung ✓');history.replaceState(0,'','/ig?brand='+BR)}
+  if(Q.get('err')){alert('Gagal menghubungkan: '+Q.get('err'));history.replaceState(0,'','/ig?brand='+BR)}
+  tab(ST.akun?TAB:'atur');
+}
+function gambarAkun(){const a=ST.akun;
+  $('#akunBox').innerHTML=a?`<div class="akun"><img src="${esc(a.foto)}" onerror="this.style.visibility='hidden'"><div style="flex:1"><b>@${esc(a.username)}</b><div class="hint">${a.langganan?'<span class="ok">● auto-balas aktif</span>':'<span class="err">● webhook belum langganan</span>'} · token sampai ${new Date(a.kadaluarsa).toLocaleDateString('id-ID')}${ST.webhookTerakhir?' · notif terakhir '+waktu(ST.webhookTerakhir):''}</div></div></div>`
+   :`<b>Belum terhubung</b><div class="hint">Buka tab Pengaturan: isi App ID & Secret dari Meta, lalu tekan "Hubungkan Instagram". Tanpa password IG.</div>`}
+function tab(t){TAB=t;document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));({post:tPost,baru:tBaru,log:tLog,atur:tAtur})[t]()}
+
+// ---------- editor aturan (dipakai di Postingan & Posting baru) ----------
+function editor(a,id){a=a||{aktif:true,kata:[],komen:[],dm:''};return `
+ <label class="sw"><input type="checkbox" id="${id}-aktif"${a.aktif?' checked':''}> Auto-balas aktif</label>
+ <label>Kata kunci pemicu</label><input id="${id}-kata" value="${esc((a.kata||[]).join(', '))}" placeholder="mau, info, link">
+ <div class="hint">Pisahkan pakai koma. Huruf besar/kecil sama saja. Komen dihitung cocok kalau mengandung kata itu utuh.</div>
+ <label>Opsi balasan komen (1 baris = 1 opsi, dipilih acak)</label><textarea id="${id}-komen" placeholder="Siap {nama}, cek DM ya 🤍&#10;Sudah dikirim ke DM ya Kak {nama} 😊">${esc((a.komen||[]).join('\n'))}</textarea>
+ <div class="hint"><code>{nama}</code> = @username yang komen. Kosongkan kalau tidak mau balas di komen.</div>
+ <label>Isi DM otomatis</label><textarea id="${id}-dm" style="min-height:120px" placeholder="Halo Kak {nama_polos}! Ini link yang dijanjikan: ...">${esc(a.dm||'')}</textarea>
+ <div class="hint"><code>{nama_polos}</code> = username tanpa @. Maks ±990 huruf. IG cuma izinkan 1 DM otomatis per komen, dikirim maks 7 hari setelah komen. Kalau orangnya membalas DM, lanjutkan manual di aplikasi IG.</div>
+ <label>Coba dulu (tidak mengirim apa-apa)</label><div class="row"><input id="${id}-tes" placeholder="tulis contoh komen, misal: mau dong kak"><button class="btn abu" onclick="tes('${id}')">Tes</button></div><div id="${id}-hasil"></div>`}
+const ambil=id=>({aktif:$('#'+id+'-aktif').checked,kata:$('#'+id+'-kata').value,komen:$('#'+id+'-komen').value,dm:$('#'+id+'-dm').value});
+async function tes(id){const media=$('#'+id+'-tes').dataset.media||'';
+  // simpan sementara dulu biar tes pakai isian terbaru (khusus postingan yang sudah ada)
+  if(media){await api('/api/ig/aturan',{media,aturan:ambil(id)})}
+  const kata=ambil(id).kata.split(',').map(s=>s.trim()).filter(Boolean);
+  if(!media){const t=' '+$('#'+id+'-tes').value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ')+' ',k=kata.find(k=>t.includes(' '+k.toLowerCase()+' '));
+    const ops=ambil(id).komen.split('\n').filter(s=>s.trim());$('#'+id+'-hasil').innerHTML=`<div class="tes">${k?`✓ cocok "${esc(k)}"\nKomen: ${esc((ops[0]||'(tidak dibalas)').replace(/\{nama\}/g,'@contoh_user'))}\nDM: ${esc(ambil(id).dm.replace(/\{nama\}/g,'@contoh_user').replace(/\{nama_polos\}/g,'contoh_user')||'(tidak kirim DM)')}`:'✗ tidak cocok, tidak dibalas'}</div>`;return}
+  const r=await api('/api/ig/tes',{media,teks:$('#'+id+'-tes').value});
+  $('#'+id+'-hasil').innerHTML=`<div class="tes">${r.lewat?'✗ tidak dibalas ('+esc(r.lewat)+')':`✓ cocok "${esc(r.kata)}"${r.sumber==='default'?' (aturan default)':''}\nKomen: ${esc(r.komen||'(tidak dibalas)')}\nDM: ${esc(r.dm||'(tidak kirim DM)')}`}</div>`}
+
+// ---------- tab Postingan ----------
+async function tPost(){if(!ST.akun)return $('#isi').innerHTML='<div class="b mut">Hubungkan akun dulu di Pengaturan.</div>';
+  $('#isi').innerHTML='<div class="b mut">Memuat postingan…</div>';
+  try{POST=await api('/api/ig/postingan')}catch(e){return $('#isi').innerHTML=`<div class="b err">${esc(e.message)}</div>`}
+  const d=POST.default;
+  $('#isi').innerHTML=`<div class="b post" onclick="bukaAturan('default')"><div class="ph" style="display:grid;place-items:center;font-size:30px">✳️</div><div class="tx"><b>Semua postingan lain</b><div class="cap">Dipakai kalau postingan belum punya aturan sendiri.</div><span class="bad ${d.aktif?'on':'off'}">${d.aktif?'aktif · '+esc(d.kata.join(', ')):'mati'}</span></div></div>`+
+   POST.post.map(p=>{const a=p.aturan;return `<div class="b post" onclick="bukaAturan('${p.id}')"><img src="${esc(p.thumbnail_url||p.media_url)}" loading="lazy"><div class="tx"><div class="cap">${esc(p.caption||'(tanpa caption)')}</div><div class="hint">${waktu(p.timestamp)} · 💬 ${p.comments_count??0}</div><span class="bad ${a&&a.aktif?'on':'off'}">${a&&a.aktif?'auto-balas: '+esc(a.kata.join(', ')):'belum diatur'}</span></div></div>`}).join('')}
+function bukaAturan(id){const p=id==='default'?null:POST.post.find(x=>x.id===id),a=id==='default'?POST.default:p.aturan;
+  $('#modalIn').innerHTML=`<div class="row"><h3 style="margin:0;flex:1">${id==='default'?'Semua postingan lain':'Aturan postingan'}</h3><button class="ib" onclick="tutup()">✕</button></div>
+   ${p?`<div class="post" style="margin-top:10px"><img src="${esc(p.thumbnail_url||p.media_url)}"><div class="tx"><div class="cap">${esc(p.caption||'')}</div><a href="${esc(p.permalink)}" target="_blank">Buka di IG ↗</a></div></div>`:''}
+   ${editor(a,'e')}<div class="row" style="margin-top:14px"><button class="btn" style="flex:1" onclick="simpanAturan('${id}')">Simpan</button></div>`;
+  $('#e-tes').dataset.media=id==='default'?'':id;$('#modal').style.display='flex'}
+async function simpanAturan(id){try{await api('/api/ig/aturan',{media:id,aturan:ambil('e')});toast('Tersimpan');tutup();tPost()}catch(e){alert(e.message)}}
+function tutup(){$('#modal').style.display='none'}
+
+// ---------- tab Posting baru ----------
+let PILIH=null,SEMUA=false;
+async function tBaru(){if(!ST.akun)return $('#isi').innerHTML='<div class="b mut">Hubungkan akun dulu di Pengaturan.</div>';
+  OUTP=await api('/api/ig/output'+(SEMUA?'?semua=1':''));
+  const pr=(ST.proses||[]).map(s=>`<div class="b">${s.tahap==='selesai'?'✅':s.tahap==='gagal'?'❌':'⏳'} <b>${esc(s.judul)}</b><div class="hint">${esc(s.tahap)}${s.error?': '+esc(s.error):''}${s.link?` · <a href="${esc(s.link)}" target="_blank">lihat di IG</a>`:''}</div></div>`).join('');
+  $('#isi').innerHTML=pr+`<div class="b"><div class="row"><b style="flex:1">Pilih konten dari Output</b><label class="sw" style="margin:0;font-size:13px"><input type="checkbox" ${SEMUA?'checked':''} onchange="SEMUA=this.checked;tBaru()"> semua project</label></div>
+   <div class="grid" style="margin-top:10px">${OUTP.length?OUTP.map((o,i)=>`<div class="it" onclick="pilih(${i})"><img src="/media/output/${o.thumb?o.thumb.split('/').map(encodeURIComponent).join('/'):''}?w=480" loading="lazy" onerror="this.style.display='none'"><span>${/\.(mp4|mov)$/i.test(o.name)?'🎬 Reels':o.slides&&o.slides.length>1?'🖼 '+o.slides.length+' slide':'🖼 Foto'}</span></div>`).join(''):'<div class="mut">Belum ada output untuk project ini. Centang "semua project".</div>'}</div></div>`}
+function pilih(i){const o=OUTP[i];PILIH={o,slides:(o.slides||[]).slice(0,10)};const vid=/\.(mp4|mov)$/i.test(o.name);
+  $('#modalIn').innerHTML=`<div class="row"><h3 style="margin:0;flex:1">Posting ke IG</h3><button class="ib" onclick="tutup()">✕</button></div>
+   <div class="hint" style="margin-top:6px">${esc(o.judul)}</div>
+   ${vid?`<video src="/media/output/${(o.pv||o.name).split('/').map(encodeURIComponent).join('/')}" controls playsinline style="width:100%;border-radius:12px;margin-top:10px;max-height:50vh;background:#000"></video>`
+   :`<div class="sl">${(o.slides||[o.name]).map(s=>`<img src="/media/output/${s.split('/').map(encodeURIComponent).join('/')}?w=480" class="${PILIH.slides.includes(s)?'on':''}" onclick="togSlide(this,'${esc(s)}')">`).join('')}</div><div class="hint">Ketuk gambar untuk pilih/batal (maks 10). Urutan ikut nama file.</div>`}
+   <label>Caption</label><textarea id="cap" style="min-height:140px">${esc(o.caption||'')}</textarea>
+   <h3 style="margin:18px 0 0">Auto-balas komen postingan ini</h3>${editor(null,'n')}
+   <button class="btn" style="width:100%;margin-top:16px" id="kirimBtn" onclick="kirimPosting()">Posting sekarang</button>
+   <div class="hint">Sekali diposting langsung tampil di IG. Video diproses IG dulu (bisa 1–5 menit).</div>`;
+  $('#n-tes').dataset.media='';$('#modal').style.display='flex'}
+function togSlide(el,s){const L=PILIH.slides,i=L.indexOf(s);if(i>=0)L.splice(i,1);else if(L.length<10)L.push(s);L.sort();el.classList.toggle('on',L.includes(s))}
+async function kirimPosting(){if(!confirm('Posting ke @'+ST.akun.username+' sekarang?'))return;$('#kirimBtn').disabled=true;
+  try{await api('/api/ig/posting',{judul:PILIH.o.judul,slides:PILIH.slides,caption:$('#cap').value,aturan:ambil('n')});tutup();toast('Sedang diposting…');pantauProses()}catch(e){alert(e.message);$('#kirimBtn').disabled=false}}
+async function pantauProses(){ST=await api('/api/ig/status');if(TAB==='baru')tBaru();if((ST.proses||[]).some(s=>!s.selesai))setTimeout(pantauProses,4000);else if(TAB==='baru')tBaru()}
+
+// ---------- tab Riwayat ----------
+async function tLog(){const L=await api('/api/ig/log');
+  const ik={balas:'💬',posting:'📤',error:'⚠️',info:'ℹ️',dm_masuk:'📩'};
+  $('#isi').innerHTML='<div class="b">'+(L.length?L.map(l=>`<div class="log">${ik[l.jenis]||'•'} ${l.jenis==='balas'?`<b>@${esc(l.dari)}</b>: "${esc(l.teks)}"<br>${l.komen?'↳ komen: '+esc(l.komen)+'<br>':''}${l.dm?'↳ DM terkirim<br>':''}${l.errKomen?'<span class="err">komen gagal: '+esc(l.errKomen)+'</span><br>':''}${l.errDm?'<span class="err">DM gagal: '+esc(l.errDm)+'</span><br>':''}`
+    :l.jenis==='posting'?`Diposting: <b>${esc(l.judul)}</b> ${l.link?`<a href="${esc(l.link)}" target="_blank">lihat</a>`:''}<br>`:l.jenis==='dm_masuk'?`DM masuk: "${esc(l.teks)}" <span class="mut">(balas manual di IG)</span><br>`:`<span class="${l.jenis==='error'?'err':''}">${esc(l.pesan)}</span><br>`}<span class="t">${waktu(l.t)}</span></div>`).join(''):'<div class="mut">Belum ada aktivitas.</div>')+'</div>'}
+
+// ---------- tab Pengaturan ----------
+function tAtur(){const s=ST;
+  $('#isi').innerHTML=`<div class="b"><h3 style="margin:0 0 6px">1. Aplikasi Meta</h3>
+   <ol><li>Buka <a href="https://developers.facebook.com/apps" target="_blank">developers.facebook.com/apps</a> → <b>Create app</b> → pilih use case <b>"Manage messaging & content on Instagram"</b>.</li>
+   <li>Di menu <b>Instagram → API setup with Instagram business login</b>: salin <b>Instagram app ID</b> & <b>Instagram app secret</b> ke kolom di bawah.</li>
+   <li>Bagian <b>Configure webhooks</b>: Callback URL <code class="copy" onclick="salin(this.textContent)">${esc(s.webhook)}</code> · Verify token <code class="copy" onclick="salin(this.textContent)">${esc(s.verify)}</code> → Verify and save → nyalakan field <b>comments</b> & <b>messages</b>.</li>
+   <li>Bagian <b>Set up Instagram business login</b> → Business login settings → OAuth redirect URI: <code class="copy" onclick="salin(this.textContent)">${esc(s.callback)}</code></li>
+   <li>Akun IG harus akun <b>Profesional</b> (Bisnis/Kreator) dan <b>publik</b>.</li></ol>
+   <div class="hint">Ketuk teks kode untuk menyalin.</div>
+   <label>Instagram app ID</label><input id="appId" value="${esc(s.appId)}" placeholder="angka">
+   <label>Instagram app secret</label><input id="appSecret" type="password" placeholder="${s.app?'(tersimpan, isi lagi kalau mau ganti)':'rahasia dari Meta'}">
+   <button class="btn" style="margin-top:12px" onclick="simpanApp()">Simpan</button></div>
+  <div class="b"><h3 style="margin:0 0 6px">2. Hubungkan akun Instagram</h3>
+   <div class="hint" style="margin-bottom:10px">Login lewat halaman resmi Instagram. Password tidak pernah lewat Studio.</div>
+   ${s.akun?`<div class="row"><span class="ok" style="flex:1">● @${esc(s.akun.username)} terhubung</span><button class="btn abu" onclick="location.href='/api/ig/hubungkan?brand='+BR">Hubungkan ulang</button><button class="btn mer" onclick="putus()">Putus</button></div>`
+   :`<button class="btn" ${s.app?'':'disabled'} onclick="location.href='/api/ig/hubungkan?brand='+BR">Hubungkan Instagram</button>`}</div>
+  <div class="b"><h3 style="margin:0 0 6px">3. Supaya bisa membalas semua orang</h3>
+   <div class="hint">Selama app Meta masih mode pengembangan, auto-balas cuma jalan untuk akun yang punya peran di app (tester). Untuk umum: Meta minta <b>App Review</b> (izin instagram_business_manage_comments & instagram_business_manage_messages, Advanced Access) + verifikasi bisnis, lalu app diubah ke <b>Live</b>.</div></div>`}
+async function simpanApp(){try{await api('/api/ig/setup',{appId:$('#appId').value,appSecret:$('#appSecret').value});ST=await api('/api/ig/status');toast('Tersimpan');tAtur()}catch(e){alert(e.message)}}
+async function putus(){if(!confirm('Putus akun IG dari Studio?'))return;await api('/api/ig/putus',{});ST=await api('/api/ig/status');gambarAkun();tAtur()}
+muat().catch(e=>{$('#akunBox').innerHTML='<span class="err">'+esc(e.message)+'</span>'});
+</script></body></html>

@@ -331,10 +331,13 @@ function cekLogin(req, res, u, json) {
   json({ error: 'login', login: 1 }, 401); return true;
 }
 
+const IG = require('./ig.js')({ ROOT, daftarOutput, sendFile });   // Instagram: posting dari output + auto-balas komen -> DM
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   const json = (o, c = 200) => RINGAN.teks(req, res, JSON.stringify(o), 'application/json', c);   // gzip + ETag: polling yang datanya sama = 304
+  if (IG.rutePublik(req, res, u, json)) return;   // webhook/callback/file buat Meta (tanpa login, dicek tanda tangan)
   if (cekLogin(req, res, u, json)) return;
+  if (IG.rute(req, res, u, json)) return;   // halaman /ig + /api/ig/* (studio/ig.js)
   if (CHAT.route(req, res, u, json)) return;   // tab Chat (studio/chat.js)
   if (u.pathname === '/') return sendFile(req, res, path.join(__dirname, 'index.html'), 'text/html; charset=utf-8');
   if (u.pathname === '/api/files') return json(listFiles());
