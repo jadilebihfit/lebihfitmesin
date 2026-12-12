@@ -241,6 +241,7 @@ module.exports = function (opsi) {
       tukarKode(kode.replace(/#_$/, ''), st.b).then(() => balik(true)).catch(e => balik(false, e.message));
       return true;
     }
+    if (p === '/ig/privasi') { sendFile(req, res, path.join(__dirname, 'ig-privasi.html'), 'text/html; charset=utf-8'); return true; }   // syarat Meta buat app Live
     const m = /^\/ig\/f\/([^/]+)\/(.+)$/.exec(p);
     if (m) {   // file buat diambil server IG saat posting
       const rel = m[2].split('/').map(decodeURIComponent).join('/'), f = cekFile(m[1], rel) && dalamOutput(rel);
