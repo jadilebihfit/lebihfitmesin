@@ -139,6 +139,33 @@ module.exports = function (opsi) {
     }
   }
 
+  // ---------- cek komen berkala (cadangan webhook) ----------
+  // Selama izin app masih Standard Access, Meta cuma kirim webhook komen dari akun yang punya peran di app.
+  // Jadi tiap 60 dtk Studio ambil sendiri komen baru di postingan yang punya aturan aktif. Anti dobel lewat sudah.json.
+  let lagiCek = false;
+  async function cekKomenBerkala() {
+    if (lagiCek) return; lagiCek = true;
+    try {
+      for (const [b, a] of Object.entries(cfg().akun)) {
+        if (!a.token) continue;
+        const A = aturanB(b), adaDefault = A.default.aktif, aktif = Object.keys(A.post).filter(id => A.post[id].aktif);
+        if (!adaDefault && !aktif.length) continue;
+        let media = aktif.map(id => ({ id }));
+        if (adaDefault) { try { const r = await api('GET', `${G}/${a.id}/media?fields=id,timestamp&limit=10`, { token: a.token }); for (const m of r.data || []) if (!media.find(x => x.id === m.id)) media.push(m); } catch {} }
+        for (const m of media.slice(0, 15)) {
+          let r; try { r = await api('GET', `${G}/${m.id}/comments?fields=id,text,timestamp,from{id,username},username&limit=50`, { token: a.token }); }
+          catch (e) { continue; }
+          for (const k of r.data || []) {
+            if (Date.now() - Date.parse(k.timestamp) > 24 * 3600e3) continue;   // cuma komen 24 jam terakhir
+            const v = { id: k.id, text: k.text, from: { id: k.from && k.from.id, username: (k.from && k.from.username) || k.username }, media: { id: m.id } };
+            try { await prosesKomen(b, v); } catch (e) { log(b, { jenis: 'error', pesan: 'Proses komen: ' + e.message }); }
+          }
+        }
+      }
+    } finally { lagiCek = false; }
+  }
+  setInterval(() => cekKomenBerkala().catch(() => {}), 60e3); setTimeout(() => cekKomenBerkala().catch(() => {}), 15e3);
+
   // ---------- posting dari Output ----------
   // IG ambil file sendiri lewat URL publik -> link bertanda tangan (berlaku 2 jam) ke file di output/
   const tandaFile = rel => { const exp = Date.now() + 2 * 3600e3, d = exp + ':' + rel; return exp + '.' + crypto.createHmac('sha256', cfg().verify).update(d).digest('base64url'); };
@@ -226,7 +253,7 @@ module.exports = function (opsi) {
       bacaBody(req).then(buf => {
         const c = cfg(), sig = String(req.headers['x-hub-signature-256'] || '').replace(/^sha256=/, '');
         const ok = c.appSecret && sig && crypto.createHmac('sha256', c.appSecret).update(buf).digest('hex');
-        if (!ok || ok.length !== sig.length || !crypto.timingSafeEqual(Buffer.from(ok), Buffer.from(sig))) { res.writeHead(401); res.end(); return; }
+        if (!ok || ok.length !== sig.length || !crypto.timingSafeEqual(Buffer.from(ok), Buffer.from(sig))) { log('jadianakpinter', { jenis: 'error', pesan: 'Webhook ditolak: tanda tangan tidak cocok (' + (sig ? 'ada' : 'kosong') + ', ' + buf.length + ' byte)' }); res.writeHead(401); res.end(); return; }
         res.writeHead(200); res.end('ok');
         c.webhookTerakhir = Date.now(); simpanCfg(c);
         try { terimaWebhook(JSON.parse(buf.toString())); } catch {}
