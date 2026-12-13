@@ -305,7 +305,11 @@ module.exports = function (opsi) {
     if (p === '/api/ig/putus' && req.method === 'POST') { const c = cfg(); delete c.akun[b]; simpanCfg(c); log(b, { jenis: 'info', pesan: 'Akun diputus dari Studio' }); json({ ok: 1 }); return true; }
     if (p === '/api/ig/postingan') {   // postingan IG terbaru + aturannya
       (async () => { const a = tokenB(b), A = aturanB(b);
-        const r = await api('GET', `${G}/${a.id}/media?fields=id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,comments_count,like_count&limit=30`, { token: a.token });
+        let r; try { r = await api('GET', `${G}/${a.id}/media?fields=id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,comments_count,like_count&limit=30`, { token: a.token }); }
+        catch (e) {   // 100/33 = akun IG sudah tidak dibagikan ke app (aset dilepas di Meta Business / izin dicabut)
+          if (e.detail && e.detail.code === 100 && e.detail.error_subcode === 33) throw new Error(`Meta tidak lagi membagikan akun @${a.username} ke Studio (akses dicabut / akun IG dilepas dari app di Meta Business). Buka tab Pengaturan → Hubungkan ulang, lalu centang akun IG @${a.username}.`);
+          throw e;
+        }
         json({ default: A.default, post: (r.data || []).map(m => ({ ...m, aturan: A.post[m.id] || null })) });
       })().catch(gagal);
       return true;
