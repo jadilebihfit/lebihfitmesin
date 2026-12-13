@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<!-- Mesin video konten jadianakpinter (gaya Lembut Gradasi + Inter mix). mesin.html?id=01  -> window.renderFrame(t) -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,600;0,14..32,700;0,14..32,800;1,14..32,600;1,14..32,700;1,14..32,800&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#000;overflow:hidden}svg{display:block}text{text-rendering:geometricPrecision;font-kerning:normal}</style>
+</head><body>
+<svg id="s" width="1080" height="1920" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+const ID=new URLSearchParams(location.search).get('id')||'01';
+document.write('<script src="tl/'+ID+'.js"><\/script>');
+</script>
+<script>
+// ================= util =================
+const ell=(cx,cy,rx,ry=rx)=>`M${cx-rx},${cy}A${rx},${ry} 0 1 0 ${cx+rx},${cy}A${rx},${ry} 0 1 0 ${cx-rx},${cy}Z`;
+function kap(p,q,r){const dx=q[0]-p[0],dy=q[1]-p[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,nx=-uy*r,ny=ux*r;
+  return `M${p[0]+nx},${p[1]+ny}L${q[0]+nx},${q[1]+ny}A${r},${r} 0 0 0 ${q[0]-nx},${q[1]-ny}L${p[0]-nx},${p[1]-ny}A${r},${r} 0 0 0 ${p[0]+nx},${p[1]+ny}Z`}
+const rad=a=>a*Math.PI/180,clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+const eob=x=>{x=clamp(x);const c=1.70158;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2)};   // ease out back
+const eo=x=>1-Math.pow(1-clamp(x),3);
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function lengan(S,side,a1,a2,L1=72,L2=66){const E=[S[0]+side*Math.sin(rad(a1))*L1,S[1]+Math.cos(rad(a1))*L1];
+  const H=[E[0]+side*Math.sin(rad(a2))*L2,E[1]+Math.cos(rad(a2))*L2];return{S,E,H}}
+function bintang(cx,cy,R,r){let d='';for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=i%2?r:R;d+=(i?'L':'M')+(cx+Math.cos(a)*q).toFixed(1)+','+(cy+Math.sin(a)*q).toFixed(1)}return d+'Z'}
+let GRS='';const GR={};function grad(f){const k='g'+f.join('').replace(/#/g,'');if(!GR[k]){GR[k]=1;GRS+=`<linearGradient id="${k}" x1="0" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="${f[0]}"/><stop offset="1" stop-color="${f[1]}"/></linearGradient>`}return `url(#${k})`}
+const G2=(a,b)=>grad([a,b]);
+
+// ================= tokoh (dari contoh-gaya/gaya.html, gaya lembut) =================
+const KULIT=['#FFDCC2','#F2B996'];
+function andi(pose){const P=[];const shirt=['#86CDF2','#5AAEDD'],navy=['#3A5BB0','#2A4590'];
+  const ka=lengan([-70,-288],-1,...pose.ki),kn=lengan([70,-288],1,...pose.ka);
+  P.push({d:ell(-32,-14,36,17),f:['#FFFFFF','#D9DEE8']},{d:ell(32,-14,36,17),f:['#FFFFFF','#D9DEE8']});
+  P.push({d:kap([-30,-190],[-32,-56],25),f:navy},{d:kap([30,-190],[32,-56],25),f:navy});
+  P.push({d:'M-66,-210L66,-210L58,-150L6,-150L0,-162L-6,-150L-58,-150Z',f:navy});
+  P.push({d:'M-76,-306Q0,-324 76,-306L86,-198Q0,-184 -86,-198Z',f:shirt});
+  P.push({d:bintang(0,-252,34,15),f:['#FFD23F','#F2B419']});
+  for(const L of [ka,kn]){P.push({d:kap(L.S,L.E,19),f:KULIT},{d:kap(L.E,L.H,19),f:KULIT},{d:ell(L.H[0],L.H[1],22),f:KULIT});
+    P.push({d:kap(L.S,[L.S[0]+(L.E[0]-L.S[0])*.55,L.S[1]+(L.E[1]-L.S[1])*.55],27),f:shirt})}
+  P.push({d:ell(-108,-404,22),f:KULIT},{d:ell(108,-404,22),f:KULIT});
+  P.push({d:ell(0,-415,112,108),f:KULIT});
+  P.push({d:'M-124,-404C-134,-505 -64,-548 0,-548C64,-548 134,-505 124,-404L110,-414L102,-440Q80,-456 60,-442Q40,-458 20,-444Q0,-459 -20,-444Q-40,-458 -60,-442Q-80,-456 -102,-440L-110,-414Z',f:['#2E2729','#161112']});
+  return{P,y:-402,kecil:0}}
+function intan(pose){const P=[];const gamis=['#FFD45C','#F0B530'],pink=['#FFA7C4','#F27FA6'];
+  const ka=lengan([-64,-282],-1,...pose.ki),kn=lengan([64,-282],1,...pose.ka);
+  P.push({d:ell(-30,-14,34,16),f:pink},{d:ell(30,-14,34,16),f:pink});
+  P.push({d:kap([-24,-80],[-27,-30],19),f:KULIT},{d:kap([24,-80],[27,-30],19),f:KULIT});
+  P.push({d:'M-62,-300Q0,-312 62,-300L104,-62Q0,-44 -104,-62Z',f:gamis});
+  P.push({d:'M-125,-412C-132,-300 -112,-262 0,-252C112,-262 132,-300 125,-412C125,-518 70,-548 0,-548C-70,-548 -125,-518 -125,-412Z',f:pink});
+  for(const L of [ka,kn]){P.push({d:kap(L.S,L.E,21),f:gamis},{d:kap(L.E,L.H,21),f:gamis},{d:ell(L.H[0],L.H[1],21),f:KULIT})}
+  P.push({d:ell(0,-404,94,100),f:['#FFC2D6','#FFA7C4']});
+  P.push({d:ell(0,-402,84,90),f:KULIT});
+  return{P,y:-392,kecil:1}}
+const TINTA='#2B1A3F';
+// muka: mata buka|senyum|pejam, alis marah|sedih|-, buka = 0..1 (mulut bicara), mulut senyum|o|sedih
+function muka(T,m){const y=T.y,k=T.kecil?.9:1,dx=38*k;let s='';
+  if(m.mata==='senyum'){for(const x of[-dx,dx])s+=`<path d="M${x-15},${y+4}Q${x},${y-16} ${x+15},${y+4}" fill="none" stroke="${TINTA}" stroke-width="7" stroke-linecap="round"/>`}
+  else if(m.mata==='pejam'){for(const x of[-dx,dx])s+=`<path d="M${x-15},${y-2}Q${x},${y+12} ${x+15},${y-2}" fill="none" stroke="${TINTA}" stroke-width="7" stroke-linecap="round"/>`}
+  else for(const x of[-dx,dx])s+=`<ellipse cx="${x+(m.lirik||0)}" cy="${y}" rx="${14*k}" ry="${18*k}" fill="${TINTA}"/><circle cx="${x+4+(m.lirik||0)}" cy="${y-6}" r="5.5" fill="#fff"/><circle cx="${x-4+(m.lirik||0)}" cy="${y+6}" r="2.5" fill="#fff"/>`;
+  if(m.alis==='marah')for(const sg of[-1,1])s+=`<path d="M${sg*(dx+18)},${y-38}L${sg*(dx-14)},${y-26}" stroke="${TINTA}" stroke-width="8" stroke-linecap="round"/>`;
+  if(m.alis==='sedih')for(const sg of[-1,1])s+=`<path d="M${sg*(dx+18)},${y-26}L${sg*(dx-14)},${y-38}" stroke="${TINTA}" stroke-width="7" stroke-linecap="round"/>`;
+  for(const x of[-dx-26,dx+26])s+=`<ellipse cx="${x}" cy="${y+36}" rx="18" ry="11" fill="#FF8FA8" opacity="${m.alis==='marah'?.9:.55}"/>`;
+  const b=m.buka||0;
+  if(b>.05){const h=10+b*30,w=16+b*8;s+=`<path d="M${-w},${y+40}Q0,${y+40+h*1.6} ${w},${y+40}Q0,${y+34} ${-w},${y+40}Z" fill="#7A2E3A" stroke="${TINTA}" stroke-width="5" stroke-linejoin="round"/>`+(b>.35?`<path d="M${-w*.5},${y+40+h*.55}Q0,${y+40+h*.9} ${w*.5},${y+40+h*.55}" fill="#FF7E8E"/>`:'')}
+  else if(m.mulut==='buka')s+=`<path d="M-20,${y+38}Q0,${y+74} 20,${y+38}Z" fill="#7A2E3A" stroke="${TINTA}" stroke-width="5" stroke-linejoin="round"/><path d="M-10,${y+56}Q0,${y+66} 10,${y+56}" fill="#FF7E8E"/>`;
+  else if(m.mulut==='o')s+=`<ellipse cx="0" cy="${y+50}" rx="11" ry="14" fill="#7A2E3A" stroke="${TINTA}" stroke-width="4"/>`;
+  else if(m.mulut==='sedih')s+=`<path d="M-18,${y+56}Q0,${y+38} 18,${y+56}" fill="none" stroke="${TINTA}" stroke-width="7" stroke-linecap="round"/>`;
+  else s+=`<path d="M-20,${y+40}Q0,${y+60} 20,${y+40}" fill="none" stroke="${TINTA}" stroke-width="7" stroke-linecap="round"/>`;
+  return s}
+function gambarTokoh(T,m,x,y,s,arah,rot=0){let o=`<g transform="translate(${x},${y}) rotate(${rot}) scale(${s*arah},${s})">`;
+  for(const p of T.P)o+=`<path d="${p.d}" fill="${grad(p.f)}" filter="url(#bl)"/>`;
+  return o+`<g ${arah<0?'transform="scale(-1,1)"':''}>`+muka(T,m)+'</g></g>'}
+
+// ---------- pose ----------
+const POSE={
+  diam:{ki:[10,6],ka:[10,6],mata:'buka',mulut:'senyum'},
+  senang:{ki:[150,165],ka:[150,165],mata:'senyum',mulut:'buka',loncat:1},
+  kaget:{ki:[125,150],ka:[125,150],mata:'buka',mulut:'o',fx:'kaget'},
+  marah:{ki:[38,-70],ka:[38,-70],mata:'buka',mulut:'o',alis:'marah',fx:'marah'},
+  sedih:{ki:[6,3],ka:[6,3],mata:'buka',mulut:'sedih',alis:'sedih'},
+  tunjuk:{ki:[10,6],ka:[118,128],mata:'buka',mulut:'buka',lirik:6},
+  pegang:{ki:[10,6],ka:[48,-40],mata:'buka',mulut:'senyum',lirik:5},
+  mikir:{ki:[10,6],ka:[12,-160],mata:'buka',mulut:'o',fx:'tanya',lirik:-5},
+  ngantuk:{ki:[150,175],ka:[10,6],mata:'pejam',mulut:'o',fx:'zzz'},
+  nyanyi:{ki:[60,80],ka:[60,80],mata:'senyum',mulut:'buka',goyang:1,fx:'not'},
+  jelasin:{ki:[10,6],ka:[72,105],mata:'buka',mulut:'senyum'},
+  dadah:{ki:[10,6],ka:[140,170],mata:'senyum',mulut:'buka',dadah:1},
+};
+function tokoh(siapa,nama,x,t,bicara,env,arah,mulai){
+  const P=POSE[nama]||POSE.diam,since=t-mulai;let ka=P.ka.slice(),ki=P.ki.slice();
+  if(P.dadah){ka[1]=165+Math.sin(t*12)*28}
+  const T=siapa==='a'?andi({ki,ka}):intan({ki,ka});
+  // kedip
+  const fase=(t+(siapa==='a'?0:1.3))%3.4,kedip=fase<.12&&P.mata==='buka';
+  const m={mata:kedip?'pejam':P.mata,mulut:P.mulut,alis:P.alis,lirik:(P.lirik||0)*arah*(siapa==='a'?1:-1)*-1*-1};
+  if(bicara)m.buka=clamp(env*1.25);
+  let y=1548,rot=Math.sin(t*1.6+(siapa==='a'?0:2))*1.2,sc=1.2*(1+Math.sin(t*2.2+(siapa==='a'?0:1))*.006);
+  if(P.loncat)y-=Math.abs(Math.sin(since*5))*22*Math.exp(-since*.8);
+  if(P.goyang)rot+=Math.sin(t*4)*5;
+  if(bicara)y-=env*8;
+  const pop=eob(since/.28);sc*=.94+.06*pop;
+  let o=`<ellipse cx="${x}" cy="1550" rx="${150*sc/1.1}" ry="24" fill="#5B4B8A" opacity=".13"/>`;
+  o+=gambarTokoh(T,m,x,y,sc,arah,rot);
+  // efek kecil di kepala
+  const hx=x+(arah>0?120:-120),hy=y-640;
+  if(P.fx==='tanya')o+=`<text x="${hx}" y="${hy+Math.sin(t*3)*8}" style="font:italic 800 90px Inter;fill:#8B6BE0;text-anchor:middle">?</text>`;
+  if(P.fx==='marah')o+=`<g transform="translate(${hx},${hy}) scale(${1+Math.sin(t*14)*.08})"><path d="M-30,-10L-8,-8L-10,-30M30,-10L8,-8L10,-30M-30,10L-8,8L-10,30M30,10L8,8L10,30" stroke="#E25C5C" stroke-width="9" stroke-linecap="round" fill="none"/></g>`;
+  if(P.fx==='kaget')o+=`<g stroke="#8B6BE0" stroke-width="8" stroke-linecap="round" opacity="${.6+.4*Math.sin(t*10)}"><path d="M${x-150},${y-560}l-40,-30M${x},${y-640}v-50M${x+150},${y-560}l40,-30"/></g>`;
+  if(P.fx==='zzz')for(let i=0;i<3;i++){const k=((t*.6+i/3)%1);o+=`<text x="${hx+k*40}" y="${hy-k*120+60}" opacity="${1-k}" style="font:italic 800 ${40+i*10}px Inter;fill:#8B6BE0">z</text>`}
+  if(P.fx==='not')for(let i=0;i<3;i++){const k=((t*.5+i/3)%1);o+=`<text x="${hx-60+i*50+Math.sin(k*6)*15}" y="${hy-k*140+80}" opacity="${Math.sin(k*Math.PI)}" style="font:700 60px Inter;fill:${['#8B6BE0','#F27FA6','#5AAEDD'][i]}">♪</text>`}
+  return o}
+
+// ================= latar =================
+const LATAR={
+  ruang:()=>bgGrad('#FFE9DC','#E7E3FF')+`<rect x="640" y="430" width="330" height="380" rx="40" fill="#fff" opacity=".55"/><rect x="665" y="455" width="280" height="330" rx="26" fill="${G2('#CDE9FF','#E9F5FF')}"/><path d="M805,455v330M665,620h280" stroke="#fff" stroke-width="12"/>`+
+    `<rect x="50" y="1180" width="420" height="200" rx="60" fill="${G2('#FFC9D6','#F7A9BE')}" opacity=".7"/><rect x="80" y="1110" width="360" height="120" rx="50" fill="${G2('#FFD9E2','#FFC2D1')}" opacity=".7"/>`,
+  kamar:()=>bgGrad('#E2DDFF','#B9B4F0')+`<rect x="660" y="430" width="320" height="380" rx="160" fill="${G2('#3E4A8C','#5B5FAF')}" opacity=".9"/><circle cx="820" cy="580" r="58" fill="#FFF3C4"/><circle cx="846" cy="562" r="50" fill="#5155A3"/>`+
+    [[720,500],[930,700],[750,740],[910,520]].map(([x,y])=>`<path d="${bintang(x,y,12,5)}" fill="#FFF3C4"/>`).join('')+`<rect x="40" y="1250" width="520" height="150" rx="50" fill="${G2('#FFFFFF','#E6E1FF')}" opacity=".8"/><rect x="60" y="1200" width="160" height="80" rx="36" fill="#fff" opacity=".9"/>`,
+  dapur:()=>bgGrad('#FFF1DA','#FFE0E6')+`<rect x="0" y="1170" width="1080" height="40" fill="#F4C9A8" opacity=".7"/>`+[0,1,2,3].map(i=>`<rect x="${70+i*250}" y="960" width="210" height="210" rx="24" fill="#fff" opacity=".55"/><circle cx="${175+i*250}" cy="1065" r="8" fill="#E9B78F"/>`).join('')+
+    `<rect x="700" y="440" width="300" height="140" rx="30" fill="#fff" opacity=".5"/>`,
+  meja:()=>bgGrad('#E8F6EF','#E7E3FF')+`<rect x="60" y="1000" width="300" height="22" rx="11" fill="#C9B8F0" opacity=".7"/>`+[[90,'#FFB3C6',90],[140,'#9ED3F2',110],[195,'#FFD45C',80],[250,'#B6E3C8',100]].map(([x,c,h])=>`<rect x="${x}" y="${1000-h}" width="44" height="${h}" rx="8" fill="${c}" opacity=".8"/>`).join('')+
+    `<rect x="0" y="1290" width="1080" height="50" fill="#fff" opacity=".45"/>`,
+  taman:()=>`<rect width="1080" height="1920" fill="${G2('#BFE6FF','#FFF4E0')}"/><circle cx="880" cy="470" r="90" fill="#FFE9A8" opacity=".8"/><path d="M-20,1250Q300,1150 560,1230T1100,1200V1920H-20Z" fill="${G2('#BDEBC9','#9AD9AE')}"/>`+
+    `<rect x="890" y="1000" width="34" height="230" rx="14" fill="#C9A27A"/><circle cx="907" cy="960" r="110" fill="#9AD9AE"/><circle cx="850" cy="1010" r="70" fill="#86CF9E"/>`,
+  kamarmandi:()=>bgGrad('#E4F7FF','#E7E3FF')+Array.from({length:6},(_,i)=>Array.from({length:4},(_,j)=>`<rect x="${i*180+8}" y="${880+j*120}" width="164" height="104" rx="14" fill="#fff" opacity=".35"/>`).join('')).join('')+
+    `<ellipse cx="860" cy="1180" rx="170" ry="50" fill="#fff" opacity=".7"/><rect x="845" y="1080" width="30" height="70" rx="10" fill="#B9C3D6"/>`,
+};
+function bgGrad(a,b){return `<rect width="1080" height="1920" fill="${G2(a,b)}"/>`}
+function latarHias(t){return `<circle cx="${170+Math.sin(t*.4)*20}" cy="${980+Math.cos(t*.3)*15}" r="70" fill="#fff" opacity=".3"/><circle cx="${930+Math.cos(t*.35)*18}" cy="${1060}" r="40" fill="#fff" opacity=".35"/><ellipse cx="540" cy="1553" rx="470" ry="70" fill="#fff" opacity=".55"/>`}
+
+// ================= teks =================
+const FS={judul:'font-family:Inter;font-weight:800;font-size:86px;letter-spacing:-3px',chip:'font-family:Inter;font-style:italic;font-weight:700;font-size:46px;letter-spacing:-0.8px',
+  sub:'font-family:Inter;font-weight:600;font-size:46px;letter-spacing:-0.7px',miring:'font-style:italic;font-weight:800'};
+function mix(s,warnaAksen){return esc(s).replace(/\*([^*]+)\*/g,`<tspan style="${FS.miring}" fill="${warnaAksen}">$1</tspan>`)}
+function lebarKira(s,px){return s.replace(/\*/g,'').length*px*.53}
+
+// ================= properti =================
+const PANEL={x:540,y:690};   // tengah panel
+function kartu(x,y,w,h,isi,r=36){return `<g filter="url(#bl)"><rect x="${x-w/2}" y="${y-h/2}" width="${w}" height="${h}" rx="${r}" fill="#fff"/></g>${isi||''}`}
+function tx(x,y,s,size,fill,extra=''){return `<text x="${x}" y="${y}" style="font-family:Inter;font-weight:800;font-size:${size}px;letter-spacing:-1px;fill:${fill};text-anchor:middle;${extra}">${s}</text>`}
+const UNGU='#8B6BE0',GELAP='#3B3561',MERAH='#E26D6D',HIJAU='#3DAA72',BIRU='#4D8FE0';
+function sendokG(x,y,rot,on){return `<g transform="translate(${x},${y}) rotate(${rot})"><ellipse cx="0" cy="-48" rx="32" ry="44" fill="${G2(on?'#FFE59A':'#F1F3F8',on?'#F5C542':'#C9CFDB')}"/><rect x="-9" y="-8" width="18" height="110" rx="9" fill="${G2('#E3E7EE','#B7BFCC')}"/></g>`}
+function jariG(x,y,n,s=1){let o=`<g transform="translate(${x},${y}) scale(${s})"><rect x="-80" y="-10" width="160" height="130" rx="60" fill="${G2('#FFDCC2','#F2B996')}"/>`;
+  for(let i=0;i<5;i++){const up=i<n,fx=-64+i*32;o+=`<rect x="${fx-14}" y="${up?-110:-30}" width="28" height="${up?120:40}" rx="14" fill="${G2('#FFE3CF','#F2B996')}"/>`}return o+'</g>'}
+function P_(nama,t,k){   // k = progres baris 0..1
+  const [n,a1,a2,a3]=String(nama).split(':');const X=PANEL.x,Y=PANEL.y;let o='';
+  switch(n){
+  case 'hp':o=kartu(X,Y,300,360,`<g transform="translate(${X},${Y}) rotate(${Math.sin(t*3)*3})"><rect x="-95" y="-160" width="190" height="320" rx="34" fill="${G2('#4A4466','#2B1A3F')}"/><rect x="-80" y="-140" width="160" height="270" rx="20" fill="${G2('#8FE3FF','#5CC2F2')}"/><path d="M-22,-35l55,32l-55,32z" fill="#fff"/></g>`);break;
+  case 'timer':{const p=k;o=kartu(X,Y,360,360,`<circle cx="${X}" cy="${Y}" r="130" fill="none" stroke="#EEE9FF" stroke-width="26"/><path d="M${X},${Y-130}A130,130 0 ${p>.5?1:0} 1 ${X+130*Math.sin(p*6.28)},${Y-130*Math.cos(p*6.28)}" fill="none" stroke="${UNGU}" stroke-width="26" stroke-linecap="round"/>`+tx(X,Y+28,'5:00',80,GELAP));break}
+  case 'jam':o=kartu(X,Y,360,360,`<circle cx="${X}" cy="${Y}" r="140" fill="${G2('#FFF','#EEE9FF')}" stroke="${UNGU}" stroke-width="12"/>`+[...Array(12)].map((_,i)=>`<circle cx="${X+118*Math.sin(i*.5236)}" cy="${Y-118*Math.cos(i*.5236)}" r="7" fill="#C9BFF2"/>`).join('')+`<path d="M${X},${Y}V${Y-95}M${X},${Y}L${X-70*Math.sin(1.047*2)},${Y+40}" stroke="${GELAP}" stroke-width="14" stroke-linecap="round"/><circle cx="${X}" cy="${Y}" r="12" fill="${GELAP}"/>`+tx(X+190,Y-120,'20.00',44,UNGU,'font-style:italic'));break;
+  case 'urutan':{const ik=['🪥','👕','📖'];o=kartu(X,Y,820,300,ik.map((e,i)=>{const on=k>i/3;return `<g transform="translate(${X-260+i*260},${Y}) scale(${on?1+.08*Math.max(0,1-(k-i/3)*6):.85})" opacity="${on?1:.35}"><circle r="95" fill="${['#E7F4FF','#FFE8EF','#FFF4D6'][i]}"/><text y="38" style="font-size:110px;text-anchor:middle">${e}</text></g>`+(i<2?`<path d="M${X-150+i*260},${Y}h40" stroke="#C9BFF2" stroke-width="12" stroke-linecap="round"/>`:'')}).join(''));break}
+  case 'buku':o=kartu(X,Y,460,320,`<g transform="translate(${X},${Y+10})"><path d="M0,-90Q-90,-120 -190,-95V110Q-90,85 0,115Z" fill="${G2('#FFF','#EDE8FF')}" stroke="${UNGU}" stroke-width="8"/><path d="M0,-90Q90,-120 190,-95V110Q90,85 0,115Z" fill="${G2('#FFF','#EDE8FF')}" stroke="${UNGU}" stroke-width="8"/>`+[0,1,2].map(i=>`<path d="M-160,${-40+i*45}h120M40,${-40+i*45}h120" stroke="#D5CCF7" stroke-width="10" stroke-linecap="round"/>`).join('')+'</g>');break;
+  case 'bulan':o=kartu(X,Y,520,340,`<rect x="${X-240}" y="${Y-150}" width="480" height="300" rx="30" fill="${G2('#3E4A8C','#5B5FAF')}"/><circle cx="${X}" cy="${Y}" r="85" fill="#FFF3C4"/><circle cx="${X+38}" cy="${Y-24}" r="74" fill="#4A54A0"/>`+[[X-170,Y-80],[X+160,Y+70],[X-130,Y+90],[X+170,Y-90]].map(([x,y],i)=>`<path d="${bintang(x,y,16,7)}" fill="#FFF3C4" opacity="${.5+.5*Math.sin(t*3+i)}"/>`).join('')+tx(X+120,Y+20,'z z z',40,'#FFF3C4','font-style:italic'));break;
+  case 'sendok':{const st=a1;let isi='';const lab=st==='salah'?['1','2','3','5','']:['1','2','3','4','5'];
+    for(let i=0;i<5;i++){const on=st==='5'||(st==='hitung'&&k>i/5.2)||(st==='salah'&&i<4);const dx=st==='hitung'&&k>i/5.2?-14:0;
+      isi+=sendokG(X-280+i*140+dx,Y+20,-6+i*3,on);if(st!=='0'&&lab[i]&&on)isi+=tx(X-280+i*140,Y+170,lab[i],60,st==='salah'&&i===3?MERAH:UNGU,'font-style:italic')}
+    if(st==='5')isi+=`<g transform="translate(${X+290},${Y-140}) scale(${eob(k*4)})"><circle r="60" fill="${HIJAU}"/>${tx(0,22,'5',64,'#fff')}</g>`;
+    o=kartu(X,Y+40,820,380,isi);break}
+  case 'soal':{const s=a1,salah=/\?$/.test(s),benar=/=/.test(s)&&!salah;o=kartu(X,Y,760,240,tx(X,Y+42,esc(s),112,salah?MERAH:benar?HIJAU:GELAP,'letter-spacing:-3px')+(benar?`<g transform="translate(${X+330},${Y-110}) scale(${eob(k*4)})"><circle r="44" fill="${HIJAU}"/><path d="M-18,0l12,13l24,-26" stroke="#fff" stroke-width="10" fill="none" stroke-linecap="round"/></g>`:''));break}
+  case 'jari':{const N=+a1;o=kartu(X,Y+20,760,360,jariG(X-170,Y+60,Math.min(5,N))+jariG(X+170,Y+60,Math.max(0,N-5))+tx(X,Y-110,N+' jari',54,UNGU,'font-style:italic'));break}
+  case 'tabletA':o=kartu(X,Y,560,380,`<rect x="${X-240}" y="${Y-160}" width="480" height="320" rx="34" fill="${G2('#4A4466','#2B1A3F')}"/><rect x="${X-220}" y="${Y-140}" width="440" height="280" rx="18" fill="${G2('#FFF4D6','#FFE0E6')}"/>`+tx(X,Y+70,'A',210,UNGU)+`<rect x="${X-200}" y="${Y+110}" width="${400*Math.min(1,.6+k*.4)}" height="12" rx="6" fill="${UNGU}"/>`);break;
+  case 'kertasA':{const st=+a1;const pr=st===0?0:st===1?k:1;const L=520;o=kartu(X,Y,440,400,`<rect x="${X-170}" y="${Y-170}" width="340" height="340" rx="14" fill="#FFFDF7" stroke="#EDE6D6" stroke-width="4"/>`+
+    `<path d="M${X-90},${Y+110}L${X},${Y-120}L${X+90},${Y+110}M${X-55},${Y+20}H${X+55}" fill="none" stroke="#D5CCF7" stroke-width="14" stroke-dasharray="4 18" stroke-linecap="round"/>`+
+    `<path d="M${X-90},${Y+110}L${X},${Y-120}L${X+90},${Y+110}M${X-55},${Y+20}H${X+55}" fill="none" stroke="${UNGU}" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${L*pr} ${L}"/>`+
+    (st===2?`<path d="${bintang(X+140,Y-140,46,20)}" fill="#FFD23F" transform="rotate(${Math.sin(t*4)*8},${X+140},${Y-140})"/>`:'')+(st===1?`<g transform="translate(${X+120},${Y-40}) rotate(30)"><rect x="-12" y="-110" width="24" height="200" rx="8" fill="${G2('#FFD45C','#F0B530')}"/><path d="M-12,90l12,30l12,-30z" fill="#F2B996"/></g>`:''));break}
+  case 'not':o=kartu(X,Y,560,300,[0,1,2,3].map(i=>`<text x="${X-180+i*120}" y="${Y+40+Math.sin(t*4+i)*24}" style="font:700 120px Inter;fill:${[UNGU,'#F27FA6',BIRU,'#F0B530'][i]};text-anchor:middle">${i%2?'♫':'♪'}</text>`).join(''));break;
+  case 'kartu':{const s=a1;let isi='';const C=(x,h,c,sc=1)=>`<g transform="translate(${x},${Y}) scale(${sc})"><g filter="url(#bl)"><rect x="-110" y="-140" width="220" height="280" rx="30" fill="${c}"/></g>${tx(0,62,h,180,'#fff')}</g>`;
+    if(s==='B')isi=C(X,'B',UNGU,1+Math.sin(t*3)*.02);else if(s==='B+A')isi=C(X-170,'B',UNGU)+tx(X,Y+30,'+',100,GELAP)+C(X+170,'A','#F27FA6');
+    else isi=`<g transform="translate(${X},${Y}) scale(${eob(k*3)})"><g filter="url(#bl)"><rect x="-230" y="-140" width="460" height="280" rx="30" fill="${G2('#9B7CF0','#F27FA6')}"/></g>${tx(0,62,'BA',190,'#fff')}</g>`;o=isi;break}
+  case 'ide':o=`<g transform="translate(${X},${Y}) scale(${1+Math.sin(t*4)*.03})"><circle r="150" fill="#FFF4C2" opacity=".7"/><path d="M-70,30A100,100 0 1 1 70,30Q50,55 48,90H-48Q-50,55 -70,30Z" fill="${G2('#FFE88A','#FFC93C')}"/><rect x="-46" y="95" width="92" height="44" rx="14" fill="#B9C3D6"/></g>`+[0,1,2,3,4].map(i=>{const a=-2.6+i*.55;return `<path d="M${X+Math.cos(a)*190},${Y+Math.sin(a)*190}l${Math.cos(a)*40},${Math.sin(a)*40}" stroke="#FFC93C" stroke-width="12" stroke-linecap="round"/>`}).join('');break;
+  case 'mata':o=kartu(X,Y,600,300,`<g transform="translate(${X-90},${Y})"><ellipse rx="130" ry="80" fill="#fff" stroke="${GELAP}" stroke-width="10"/><circle cx="${Math.sin(t*1.5)*40}" r="46" fill="${GELAP}"/><circle cx="${Math.sin(t*1.5)*40+14}" cy="-14" r="13" fill="#fff"/></g><circle cx="${X+170}" cy="${Y}" r="70" fill="${G2('#FF8A8A','#E25C5C')}"/>`+tx(X+170,Y+120,'merah',40,MERAH,'font-style:italic'));break;
+  case 'bantal':o=kartu(X,Y,520,340,`<g transform="translate(${X},${Y}) rotate(${Math.sin(t*2)*3})"><path d="M-190,-100Q0,-140 190,-100Q215,0 190,100Q0,140 -190,100Q-215,0 -190,-100Z" fill="${G2('#FF8A8A','#E25C5C')}"/><path d="M-120,-40Q0,-10 120,-40" stroke="#fff" stroke-width="8" opacity=".5" fill="none" stroke-linecap="round"/></g>`);break;
+  case 'huruf':o=kartu(X,Y,560,340,tx(X-90,Y+80,'B',230,UNGU)+[0,1,2].map(i=>{const r=60+i*40+((t*80)%40);return `<path d="M${X+40+r*.2},${Y-r*.7}Q${X+40+r},${Y} ${X+40+r*.2},${Y+r*.7}" fill="none" stroke="${UNGU}" stroke-width="10" opacity="${.8-i*.25}" stroke-linecap="round"/>`}).join('')+tx(X+170,Y+150,'bbb…',40,UNGU,'font-style:italic'));break;
+  case 'bola':o=kartu(X,Y,420,340,`<g transform="translate(${X},${Y+Math.abs(Math.sin(t*4))*-30+15}) rotate(${t*90})"><circle r="120" fill="${G2('#FFFFFF','#DDE3F0')}"/><path d="M-120,0A120,120 0 0 1 0,-120A120,120 0 0 0 120,0" fill="${BIRU}"/><path d="M-90,80Q0,40 90,80" stroke="#F27FA6" stroke-width="22" fill="none"/></g>`);break;
+  case 'kepala7':o=kartu(X,Y,640,360,`<circle cx="${X-110}" cy="${Y}" r="130" fill="${G2('#EEE9FF','#DCD3FF')}"/>`+tx(X-110,Y+52,'7',150,UNGU)+tx(X+90,Y+30,'+',90,GELAP)+jariG(X+210,Y+70,2,.8));break;
+  case 'buaya':{const A=+a1,B=+a2,st=+a3,besar=A>B?-1:1;const op=st===0?0:.5+.5*Math.abs(Math.sin(t*5))*(st===1?1:0)+(st===2?.5:0);
+    const croc=`<g transform="translate(${X},${Y+10}) scale(${besar},1)"><path d="M-75,-10L95,${-55-op*60}Q122,${-60-op*60} 110,${-18-op*60}L-45,14Z" fill="${G2('#7FD39A','#3DAA72')}"/><path d="M-75,10L95,${55+op*60}Q122,${60+op*60} 110,${18+op*60}L-45,-14Z" fill="${G2('#7FD39A','#3DAA72')}"/>`+
+      [0,1,2].map(i=>`<path d="M${i*28},${-12-op*25-i*12}l10,18l10,-20" fill="#fff"/>`).join('')+`<circle cx="-10" cy="${-30-op*20}" r="14" fill="#fff"/><circle cx="-6" cy="${-32-op*20}" r="7" fill="${GELAP}"/></g>`;
+    o=kartu(X,Y,820,340,tx(X-260,Y+65,A,170,A>B&&st===2?HIJAU:GELAP)+tx(X+260,Y+65,B,170,B>A&&st===2?HIJAU:GELAP)+(st===0?tx(X,Y+50,'?',150,MERAH):croc));break}
+  case 'daftar':o=kartu(X,Y,440,400,`<rect x="${X-160}" y="${Y-170}" width="320" height="340" rx="14" fill="#FFFDF7"/>`+['apple','book','chair','door','eggs'].map((w,i)=>tx(X,Y-100+i*62,w,44,GELAP,`opacity:${clamp(1-k*1.6+i*.15)}`)).join('')+tx(X+150,Y+150,'?',90,MERAH));break;
+  case 'cup':o=kartu(X,Y,420,360,`<g transform="translate(${X},${Y})"><path d="M-90,-110H90L70,120Q0,135 -70,120Z" fill="${G2('#D9F1FF','#9ED3F2')}" opacity=".95"/><path d="M-80,-40H80L66,110Q0,122 -66,110Z" fill="${G2('#8FD1F7','#5AAEDD')}"/><path d="M90,-60Q150,-50 140,10Q130,60 78,60" fill="none" stroke="#9ED3F2" stroke-width="18"/></g>`+tx(X,Y-150,'cup',60,UNGU,'font-style:italic'));break;
+  case 'kata3':{const n=+a1;const W=['please','thank you','sorry'],C=[UNGU,'#F27FA6',BIRU];o=W.map((w,i)=>{const on=i<n;return `<g transform="translate(${X},${Y-110+i*115}) scale(${on?1:.92})">${kartu(0,0,600,96,'',48)}${on?tx(0,18,w,52,C[i],'font-style:italic'):tx(0,18,'?',52,'#C9BFF2')}</g>`}).join('');break}
+  case 'kue':o=kartu(X,Y,400,340,`<g transform="translate(${X},${Y}) rotate(${t*20%360})"><circle r="120" fill="${G2('#F2C27A','#D9944A')}"/>`+[[-40,-40],[40,-10],[-10,50],[60,60],[-60,20]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="16" fill="#6B3E26"/>`).join('')+'</g>');break;
+  case 'gelas':o=kartu(X,Y,560,340,`<g transform="translate(${X-60},${Y+40}) rotate(${-70*eo(k*3)})"><path d="M-70,-120H70L55,100Q0,110 -55,100Z" fill="${G2('#D9F1FF','#9ED3F2')}"/></g><ellipse cx="${X+90}" cy="${Y+110}" rx="${150*eo(k*3)}" ry="${26*eo(k*3)}" fill="#8FD1F7" opacity=".8"/>`);break;
+  case 'piring':{const s=+a1;const it=[['tomat','#FF8A8A','#E25C5C','red'],['wortel','#FFC07A','#F28C28','orange'],['brokoli','#9BE3A8','#3DAA72','green']];
+    o=kartu(X,Y+20,640,400,`<ellipse cx="${X}" cy="${Y+30}" rx="280" ry="150" fill="#fff" stroke="#EDE8FF" stroke-width="14"/>`+it.map(([nm,a,b,en],i)=>{const on=s===i+1||(s===3&&i===2),x=X-170+i*170,y=Y+30;
+      const shp=i===0?`<circle r="62" fill="${G2(a,b)}"/><path d="M-14,-60l14,-18l14,18" fill="#3DAA72"/>`:i===1?`<path d="M-70,-24Q70,-40 80,0Q70,40 -70,24Q-90,0 -70,-24Z" fill="${G2(a,b)}" transform="rotate(-20)"/>`:`<circle cx="-24" cy="-24" r="38" fill="${G2(a,b)}"/><circle cx="24" cy="-28" r="40" fill="${G2(a,b)}"/><circle cy="-50" r="34" fill="${G2(a,b)}"/><rect x="-14" y="0" width="28" height="60" rx="10" fill="#7FCB8F"/>`;
+      return `<g transform="translate(${x},${y}) scale(${on?1.15+Math.sin(t*6)*.04:1})">${shp}</g>`+(on?tx(x,y-110,en,50,b,'font-style:italic'):'')}).join(''));break}
+  case 'langit':{const s=+a1;let isi=`<rect x="${X-370}" y="${Y-170}" width="740" height="340" rx="30" fill="${G2('#8FD1F7','#CDEBFF')}"/><circle cx="${X-260}" cy="${Y-90}" r="60" fill="#FFE07A"/>`;
+    if(s>=1){const W=['#E25C5C','#F28C28','#FFD23F','#3DAA72','#4D8FE0','#8B6BE0'];isi+=W.map((c,i)=>`<path d="M${X-210},${Y-80}L${X-40},${Y-60+i*18}" stroke="${c}" stroke-width="10" stroke-linecap="round" opacity="${s===1?1:.35}"/>`).join('')}
+    if(s>=1)for(let i=0;i<7;i++){const ph=(t*1.2+i*.37)%1,x0=X-30+i*50,y0=Y-40+((i*53)%90);isi+=`<path d="M${x0},${y0}l${40*Math.cos(i*2.1+ph*6)},${40*Math.sin(i*2.1+ph*6)}" stroke="${BIRU}" stroke-width="10" stroke-linecap="round" opacity="${s===2?.9:.6}"/>`}
+    o=kartu(X,Y,780,380,isi);break}
+  case 'daun':{const s=+a1;const leaf=(x,y,sc,c1,c2,r=0)=>`<g transform="translate(${x},${y}) rotate(${r}) scale(${sc})"><path d="M0,-130Q110,-60 0,130Q-110,-60 0,-130Z" fill="${G2(c1,c2)}"/><path d="M0,-110V120" stroke="#fff" stroke-width="7" opacity=".6"/></g>`;let isi='';
+    if(s===0)isi=leaf(X,Y,1.1,'#9BE3A8','#3DAA72',Math.sin(t*2)*6);
+    if(s===1)isi=leaf(X-160,Y,.95,'#9BE3A8','#3DAA72')+`<circle cx="${X+130}" cy="${Y}" r="140" fill="#E8FBEF" stroke="#3DAA72" stroke-width="8"/>`+[...Array(9)].map((_,i)=>`<ellipse cx="${X+130+Math.cos(i*.7)*70*(i%3?.6:1)}" cy="${Y+Math.sin(i*.7)*70*(i%3?.6:1)}" rx="22" ry="14" fill="#3DAA72" transform="rotate(${i*40+t*30},${X+130+Math.cos(i*.7)*70*(i%3?.6:1)},${Y+Math.sin(i*.7)*70*(i%3?.6:1)})"/>`).join('')+`<path d="M${X-50},${Y-20}L${X+10},${Y-40}" stroke="#3DAA72" stroke-width="6" stroke-dasharray="10 8"/>`;
+    if(s===2)isi=leaf(X,Y+20,1,'#9BE3A8','#3DAA72')+`<circle cx="${X-260}" cy="${Y-110}" r="50" fill="#FFE07A"/><path d="M${X-200},${Y-80}L${X-90},${Y-30}" stroke="#FFC93C" stroke-width="10" stroke-linecap="round" stroke-dasharray="14 12" stroke-dashoffset="${-t*60}"/>`+
+      `<path d="M${X-250},${Y+110}q20,-40 40,0a20,20 0 1 1 -40,0z" fill="#8FD1F7"/><path d="M${X+230},${Y-120}q30,-20 60,0q-30,20 -60,0z" fill="#CDEBFF"/>`+tx(X+240,Y+130,'🍯',70,'#000');
+    if(s===3)isi=leaf(X-120,Y,.9,'#9BE3A8','#3DAA72')+leaf(X+150,Y-60+((t*60)%120),.8,'#FFE07A','#F0B530',t*40);
+    o=kartu(X,Y,760,380,isi);break}
+  case 'tangan':{const s=+a1;let isi=`<g transform="translate(${X},${Y+40})">`+jariG(0,0,5,1.6)+'</g>';
+    if(s===0)isi+=[...Array(6)].map((_,i)=>{const ph=(t*1.5+i/6)%1;return `<path d="M${X-120+i*48},${Y-170+ph*260}q10,-20 20,0a10,10 0 1 1 -20,0z" fill="#8FD1F7" opacity="${1-ph}"/>`}).join('');
+    if(s===1)isi+=[[-60,-80],[40,-20],[-20,60],[80,90],[-110,30]].map(([x,y])=>`<ellipse cx="${X+x}" cy="${Y+y}" rx="26" ry="18" fill="#B08A5A" opacity=".75"/>`).join('');
+    if(s===2)isi+=[...Array(12)].map((_,i)=>`<circle cx="${X-160+((i*67)%320)}" cy="${Y-120+((i*41)%240)+Math.sin(t*3+i)*10}" r="${20+(i%3)*12}" fill="#fff" stroke="#BFE3FF" stroke-width="5" opacity=".95"/>`).join('');
+    if(s===3)isi+=[[-150,-130],[160,-90],[130,140],[-170,110]].map(([x,y],i)=>`<path d="${bintang(X+x,Y+y,30+Math.sin(t*5+i)*8,12)}" fill="#FFD23F"/>`).join('');
+    o=kartu(X,Y,560,400,isi);break}
+  case 'komen':{const kw=a1,sc=1+Math.sin(t*5)*.025;o=`<g transform="translate(${X},${Y}) scale(${sc})"><g filter="url(#bl)"><rect x="-370" y="-180" width="740" height="360" rx="50" fill="${G2('#9B7CF0','#F27FA6')}"/></g>`+
+    `<path d="M-300,-100h170q24,0 24,24v60q0,24 -24,24h-110l-40,34v-34h-20q-24,0 -24,-24v-60q0,-24 24,-24z" fill="#fff" transform="translate(40,-20)"/>`+[0,1,2].map(i=>`<circle cx="${-200+i*36}" cy="-64" r="10" fill="${UNGU}"/>`).join('')+
+    tx(80,-40,'komen',60,'#fff','font-style:italic;font-weight:700')+tx(0,110,esc(kw),kw.length>7?120:150,'#fff','letter-spacing:-4px')+'</g>';break}
+  case 'follow':{o=`<g transform="translate(${X},${Y})"><g filter="url(#bl)"><rect x="-380" y="-180" width="760" height="360" rx="50" fill="#fff"/></g>`+tx(0,-70,'@jadianakpinter',64,GELAP,'letter-spacing:-2px')+
+    `<g transform="translate(-170,70) scale(${1+Math.max(0,Math.sin(t*4))*.06})"><rect x="-150" y="-55" width="300" height="110" rx="55" fill="${G2('#9B7CF0','#8B6BE0')}"/>${tx(0,20,'Follow',52,'#fff')}</g>`+
+    `<g transform="translate(170,70) scale(${1+Math.max(0,Math.sin(t*4+2))*.06})"><rect x="-150" y="-55" width="300" height="110" rx="55" fill="${G2('#FFA7C4','#F27FA6')}"/>${tx(0,20,'Share',52,'#fff')}</g></g>`;break}
+  }
+  return o}
+
+// ================= frame =================
+const ATAS=`<defs><filter id="bl" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="9" flood-color="#5B4B8A" flood-opacity=".16"/></filter></defs>`;
+let BG='';
+function cariBaris(t){let k=0;for(let i=0;i<TL.baris.length;i++)if(t>=TL.baris[i].mulai-.05)k=i;return k}
+function envAt(b,t){const i=Math.floor((t-b.mulai)*30);if(i<0||i>=b.env.length)return 0;return b.env[i]}
+function judulSVG(t){const L=TL.hook,a=eo(t/.5);let o='';L.forEach((s,i)=>{const y=210+i*100;o+=`<text x="540" y="${y+(1-a)*30}" opacity="${a}" style="${FS.judul};fill:${GELAP};text-anchor:middle">${mix(s,UNGU)}</text>`});return o}
+function chipSVG(c,since){if(!c)return '';const w=Math.min(1000,lebarKira(c,46)+90),sc=eob(since/.3);
+  return `<g transform="translate(540,430) scale(${sc})"><g filter="url(#bl)"><rect x="${-w/2}" y="-46" width="${w}" height="92" rx="46" fill="#fff"/></g><text x="0" y="16" style="${FS.chip};fill:${GELAP};text-anchor:middle">${mix(c,UNGU)}</text></g>`}
+function subSVG(b,t){   // subtitle per kata, potongan maks ±30 huruf
+  const W=b.kata;if(!W.length)return '';let cur=0;for(let i=0;i<W.length;i++)if(t>=W[i].t)cur=i;
+  const grp=[];let g=[],len=0;W.forEach((w,i)=>{if(len+w.w.length>30&&g.length){grp.push(g);g=[];len=0}g.push(i);len+=w.w.length+1});if(g.length)grp.push(g);
+  const G=grp.find(x=>x.includes(cur))||grp[0];
+  const warnaLabel={a:['Andi','#5AAEDD'],i:['Intan','#F27FA6'],n:null}[b.s];
+  let o=`<g filter="url(#bl)"><rect x="80" y="1650" width="920" height="150" rx="46" fill="#fff" opacity=".93"/></g>`;
+  if(warnaLabel)o+=`<g transform="translate(150,1650)"><rect x="-10" y="-30" width="${warnaLabel[0].length*30+40}" height="60" rx="30" fill="${warnaLabel[1]}"/><text x="${(warnaLabel[0].length*30+20)/2}" y="12" style="font:italic 800 36px Inter;fill:#fff;text-anchor:middle">${warnaLabel[0]}</text></g>`;
+  const isi=G.map(i=>{const w=esc(W[i].w),on=i===cur,lewat=i<cur;return `<tspan style="${on?FS.miring:''}" fill="${on?UNGU:lewat?GELAP:'#A9A3C9'}">${w}</tspan>`}).join(' ');
+  o+=`<text x="540" y="1742" style="${FS.sub};font-size:${b.s==='n'?44:48}px;text-anchor:middle;${b.s==='n'?'font-style:italic':''}">${isi}</text>`;
+  return o}
+window.renderFrame=function(t){
+  const k=cariBaris(t),b=TL.baris[k],st=b.v,since=t-b.mulai,prog=clamp(since/Math.max(.3,b.dur));
+  let o=BG+latarHias(t);
+  // tokoh
+  const adaI=st.i!=='-',adaA=st.a!=='-';
+  const bicara=s=>b.s===s&&t>=b.mulai&&t<=b.mulai+b.dur;
+  const xA=adaI?360:540,xI=adaA?730:540;
+  if(adaI)o+=tokoh('i',st.i,xI,t,bicara('i'),envAt(b,t),-1,b.mulaiPose.i);
+  if(adaA)o+=tokoh('a',st.a,xA,t,bicara('a'),envAt(b,t),1,b.mulaiPose.a);
+  // properti
+  if(st.p){const sp=b.mulaiProp,sc=eob((t-sp)/.35);o+=`<g transform="translate(540,690) scale(${sc}) translate(-540,-690)" opacity="${clamp((t-sp)/.15)}">`+P_(st.p,t,prog)+'</g>'}
+  o+=judulSVG(t)+chipSVG(st.c,t-b.mulaiChip);
+  if(t<=b.mulai+b.dur+.15)o+=subSVG(b,t);
+  // fade akhir
+  if(t>TL.durasi-.5)o+=`<rect width="1080" height="1920" fill="#fff" opacity="${clamp((t-(TL.durasi-.5))/.5)}"/>`;
+  document.getElementById('s').innerHTML=ATAS+'<defs>'+GRS+'</defs>'+o;
+};
+BG=LATAR[TL.latar]();
+window.READY=document.fonts.ready.then(()=>{renderFrame(.6);return document.fonts.ready}).then(()=>true);
+</script></body></html>

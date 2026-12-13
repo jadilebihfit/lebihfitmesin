@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="utf-8">
+<!-- Thumbnail khusus video konten jadianakpinter (brain bag. 3: teks + muka + benda = satu cerita).
+     thumb.html?id=01  -> window.READY. Pakai ulang tokoh/properti/latar dari mesin.html (diambil saat jalan). -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,600;0,14..32,700;0,14..32,800;0,14..32,900;1,14..32,600;1,14..32,700;1,14..32,800;1,14..32,900&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#000;overflow:hidden}svg{display:block}text{text-rendering:geometricPrecision;font-kerning:normal}</style>
+</head><body>
+<svg id="s" width="1080" height="1920" viewBox="0 0 1080 1920" xmlns="http://www.w3.org/2000/svg"></svg>
+<script>
+// a = situasi penonton sebelum tahu (maks 4 kata) · l1+l2 = satu kalimat 3-7 kata, l2 kata paling nyetrum, TIDAK bocorin jawaban
+// m = tambah kepo (maks 5 kata) · p = benda inti (properti mesin) · pose = reaksi tokoh · siapa = a (Andi) / i (Intan) / ai
+const TH = {
+  '01': { latar: 'ruang', a: 'HP diambil', l1: 'Ngamuknya bukan', l2: 'karena nakal', m: 'coba 1 kalimat ini', p: 'hp', pose: 'marah' },
+  '02': { latar: 'kamar', a: 'Jam 8 malam', l1: 'Susah tidurnya mulai', l2: 'sejam sebelumnya', m: 'bukan soal capek', p: 'jam', pose: 'senang' },
+  '03': { latar: 'dapur', a: 'Ngitung loncat-loncat', l1: 'Alat belajar hitung', l2: 'ada di laci dapur', m: 'nggak perlu beli', p: 'sendok:0', pose: 'pegang' },
+  '04': { latar: 'meja', a: 'Anak salah hitung', l1: 'Satu kata yang bikin', l2: 'anak takut jawab', m: 'sering kita ucapin', p: 'soal:3 + 2 = 6?', pose: 'sedih' },
+  '05': { latar: 'meja', a: 'Video belajar habis', l1: 'Habis nonton video belajar,', l2: '10 menit ini penting', m: 'terus ngapain?', p: 'tabletA', pose: 'pegang' },
+  '06': { latar: 'meja', a: 'Jago nyanyi ABC', l1: 'Hafal A sampai Z,', l2: 'huruf B nggak kenal', m: 'kok bisa?', p: 'kartu:B', pose: 'mikir' },
+  '07': { latar: 'ruang', a: 'HP lagi nggak boleh', l1: 'Tanpa HP, tanpa buku,', l2: 'anak tetap belajar', m: 'cukup 1 kalimat', p: 'mata', pose: 'senang' },
+  'M1': { latar: 'meja', a: 'Ngitung 7 + 2', l1: 'Ngitung pakai jari,', l2: 'jarinya keburu habis', m: 'ada jalan pintasnya', p: 'soal:7 + 2', pose: 'mikir' },
+  'M2': { latar: 'meja', a: 'Main jari doang', l1: 'Pelajaran di 10 jari', l2: 'kepakai sampai SD', m: 'namanya teman sepuluh', p: 'jari:7', pose: 'senang' },
+  'M3': { latar: 'meja', a: '> dan < ketuker', l1: 'Biar nggak ketuker,', l2: 'pinjam mulut buaya', m: 'pakai tangan anak', p: 'buaya:9:4:1', pose: 'senang' },
+  'E1': { latar: 'dapur', a: 'Hafalan cepat lupa', l1: 'Gelas di dapur', l2: 'ngalahin hafalan', m: 'kata yang nempel', p: 'cup', pose: 'pegang' },
+  'E2': { latar: 'dapur', a: 'Mulai bahasa Inggris', l1: 'Anak paling cepat niru', l2: '3 kata Inggris ini', m: 'Ayah Bunda ikut pakai', p: 'kata3:0', pose: 'senang' },
+  'E3': { latar: 'dapur', a: 'Lagi makan siang', l1: 'Brokoli bisa ngajarin', l2: 'bahasa Inggris', m: 'satu warna sehari', p: 'piring:3', pose: 'senang' },
+  'U1': { latar: 'taman', a: '"Kenapa langit biru?"', l1: 'Jangan dijawab', l2: '"emang gitu"', m: 'jawabannya simpel', p: 'langit:0', pose: 'mikir' },
+  'U2': { latar: 'taman', a: '"Kenapa daun hijau?"', l1: 'Daun itu ternyata', l2: 'dapurnya pohon', m: 'jelasin ke anak gini', p: 'daun:0', pose: 'mikir' },
+  'U3': { latar: 'kamarmandi', a: 'Cuma bilas air', l1: 'Udah cuci tangan,', l2: 'masih kotor', m: '2 kali lagu ini', p: 'tangan:1', pose: 'kaget' },
+};
+const ID = new URLSearchParams(location.search).get('id') || '01';
+const C = TH[ID];
+window.TL = { id: ID, hook: [], latar: C.latar, durasi: 99, baris: [] };   // TL palsu biar mesin bisa dimuat
+
+window.READY = fetch('mesin.html').then(r => r.text()).then(html => {
+  const sc = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+  let kode = sc[sc.length - 1];
+  kode = kode.slice(0, kode.indexOf('BG=LATAR[TL.latar]();'));   // tanpa pemicu render video
+  const el = document.createElement('script'); el.textContent = kode; document.body.appendChild(el);
+  return document.fonts.ready;
+}).then(() => document.fonts.load('italic 900 100px Inter')).then(() => document.fonts.load('900 100px Inter')).then(gambar).then(() => true);
+
+function gambar() {
+  const svg = document.getElementById('s'), T = 2.2;
+  let o = LATAR[C.latar]();
+  // kabut putih biar teks atas kontras
+  o += `<defs><linearGradient id="kabut" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".92"/><stop offset=".33" stop-color="#fff" stop-opacity=".78"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="aksen" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7C5CE0"/><stop offset="1" stop-color="#E8609A"/></linearGradient></defs>`;
+  o += `<rect width="1080" height="1920" fill="url(#kabut)"/>`;
+  o += `<circle cx="160" cy="1180" r="90" fill="#fff" opacity=".35"/><circle cx="960" cy="1500" r="60" fill="#fff" opacity=".4"/>`;
+  // benda inti (properti mesin), digeser ke tengah-kanan
+  o += `<g transform="translate(610,935) scale(.95) translate(-540,-690)">${P_(C.p, T, 1)}</g>`;
+  // tokoh besar, setengah badan, kaki di luar bingkai
+  const siapa = C.siapa || 'a';
+  o += `<g transform="translate(300,2150) scale(1.55) translate(-540,-1548)">${tokoh(siapa, C.pose, 540, T, false, 0, 1, -5)}</g>`;
+  // stiker m
+  o += `<g id="stiker" transform="translate(780,1500) rotate(-5)"></g>`;
+  // situasi a (chip atas)
+  o += `<g id="chipA"></g>`;
+  o += `<g id="judul"></g>`;
+  o += `<text x="790" y="1665" style="font:italic 700 34px Inter;fill:#5B5480;text-anchor:middle;letter-spacing:-0.5px;opacity:.75">@jadianakpinter</text>`;
+  svg.innerHTML = ATAS + '<defs>' + GRS + '</defs>' + o;
+
+  // ---- judul: auto-fit lebar 960 ----
+  const NS = 'http://www.w3.org/2000/svg', J = svg.querySelector('#judul');
+  const baris = (teks, y, gaya, maks) => {
+    const t = document.createElementNS(NS, 'text'); t.textContent = teks;
+    t.setAttribute('x', 540); t.setAttribute('y', y); t.setAttribute('text-anchor', 'middle'); t.setAttribute('style', gaya + `;font-size:${maks}px`);
+    J.appendChild(t); const w = t.getBBox().width; let fs = maks; if (w > 960) { fs = Math.floor(maks * 960 / w); t.setAttribute('style', gaya + `;font-size:${fs}px`); }
+    return { t, fs };
+  };
+  const g1 = 'font-family:Inter;font-weight:900;letter-spacing:-4px;fill:#2B2550';
+  const g2 = 'font-family:Inter;font-style:italic;font-weight:900;letter-spacing:-4px;fill:url(#aksen)';
+  const y1 = 470, b1 = baris(C.l1, y1, g1, 112);
+  const y2 = y1 + Math.round(b1.fs * .35) + 120, b2 = baris(C.l2, y2, g2, 130);
+  // stabilo kuning di belakang l2
+  const bb = b2.t.getBBox(), hl = document.createElementNS(NS, 'rect');
+  hl.setAttribute('x', bb.x - 22); hl.setAttribute('y', bb.y + bb.height * .52); hl.setAttribute('width', bb.width + 44); hl.setAttribute('height', bb.height * .42);
+  hl.setAttribute('rx', 18); hl.setAttribute('fill', '#FFE27A'); hl.setAttribute('opacity', '.85'); hl.setAttribute('transform', `rotate(-1.2 540 ${y2})`);
+  J.insertBefore(hl, b2.t);
+
+  // ---- chip situasi ----
+  const A = svg.querySelector('#chipA'), ta = document.createElementNS(NS, 'text');
+  ta.textContent = C.a; ta.setAttribute('x', 540); ta.setAttribute('y', 318); ta.setAttribute('text-anchor', 'middle');
+  ta.setAttribute('style', 'font-family:Inter;font-style:italic;font-weight:700;font-size:42px;letter-spacing:-0.8px;fill:#5B4B8A');
+  A.appendChild(ta); const ba = ta.getBBox();
+  A.insertAdjacentHTML('afterbegin', `<g filter="url(#bl)"><rect x="${ba.x - 70}" y="${ba.y - 18}" width="${ba.width + 104}" height="${ba.height + 36}" rx="${(ba.height + 36) / 2}" fill="#fff"/></g><circle cx="${ba.x - 34}" cy="${ba.y + ba.height / 2}" r="12" fill="#E8609A"/>`);
+
+  // ---- stiker m ----
+  const S = svg.querySelector('#stiker'), tm = document.createElementNS(NS, 'text');
+  tm.textContent = C.m; tm.setAttribute('x', 0); tm.setAttribute('y', 16); tm.setAttribute('text-anchor', 'middle');
+  tm.setAttribute('style', 'font-family:Inter;font-style:italic;font-weight:800;font-size:44px;letter-spacing:-1px;fill:#2B2550');
+  S.appendChild(tm); let bm = tm.getBBox();
+  if (bm.width > 470) { tm.style.fontSize = Math.floor(44 * 470 / bm.width) + 'px'; bm = tm.getBBox(); }
+  S.insertAdjacentHTML('afterbegin', `<g filter="url(#bl)"><rect x="${bm.x - 30}" y="${bm.y - 22}" width="${bm.width + 60}" height="${bm.height + 44}" rx="26" fill="#FFE27A"/></g>` +
+    `<path d="M${bm.x + 30},${bm.y - 22} q-30,-70 -10,-120" fill="none" stroke="#2B2550" stroke-width="7" stroke-linecap="round"/><path d="M${bm.x + 4},${bm.y - 128} l16,-22 l14,24" fill="none" stroke="#2B2550" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`);
+}
+</script></body></html>
