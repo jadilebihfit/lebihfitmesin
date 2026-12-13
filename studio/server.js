@@ -75,6 +75,8 @@ const TANDA = path.join(__dirname, 'tandai.json');
 const bacaTanda = () => { try { return JSON.parse(fs.readFileSync(TANDA, 'utf8')); } catch { return {}; } };
 // caption.txt di folder output (carousel/quotes/video); bagian "(catatan internal" nggak ikut
 const bacaCaption = p => { try { return fs.readFileSync(path.join(p, 'caption.txt'), 'utf8').split('\n---\n(catatan internal')[0].trim(); } catch { return ''; } };
+// versi thumbnail (mtime) -> dipasang di URL gambar biar browser nggak nahan gambar lama (Cache-Control max-age 1 hari)
+const mtimeOf = f => { try { return Math.round(fs.statSync(f).mtimeMs); } catch { return 0; } };
 function daftarOutput() {
   const tanda = bacaTanda();
   const dir = path.join(ROOT, 'output'), L = [];
@@ -86,14 +88,14 @@ function daftarOutput() {
         const S = isi.filter(x => IMG.test(x)).sort(); if (!S.length) continue;
         const caption = bacaCaption(p);
         let ik = null; if (isi.includes('iklan.json')) try { ik = JSON.parse(fs.readFileSync(path.join(p, 'iklan.json'), 'utf8')); } catch {}   // iklan gambar statis
-        L.push({ name: f + '/' + S[0], judul: f, ...(ik ? { jenis: 'iklan', iklan: ik } : { jenis: S.length > 1 ? 'carousel' : 'quotes' }), slides: S.map(x => f + '/' + x), caption, uploaded: !!tanda[f], thumb: f + '/' + S[0],
+        L.push({ name: f + '/' + S[0], judul: f, ...(ik ? { jenis: 'iklan', iklan: ik } : { jenis: S.length > 1 ? 'carousel' : 'quotes' }), slides: S.map(x => f + '/' + x), caption, uploaded: !!tanda[f], thumb: f + '/' + S[0], tv: mtimeOf(path.join(p, S[0])),
           size: S.reduce((n, x) => n + fs.statSync(path.join(p, x)).size, 0), mtime: fs.statSync(path.join(p, S[0])).mtimeMs });
         continue;
       }
       const base = path.parse(v).name, th = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => isi.includes(t)) || isi.find(x => IMG.test(x));
       let iklan = null; if (isi.includes('iklan.json')) try { iklan = JSON.parse(fs.readFileSync(path.join(p, 'iklan.json'), 'utf8')); } catch {}
       const pv = isi.includes('pv') && fs.existsSync(path.join(p, 'pv', base + '.mp4')) ? f + '/pv/' + base + '.mp4' : null;   // versi ringan buat diputar di HP
-      L.push({ name: f + '/' + v, judul: f, pv, caption: bacaCaption(p), uploaded: !!tanda[f], ...(iklan ? { jenis: 'iklan', iklan } : {}), thumb: th ? f + '/' + th : null, size: fs.statSync(path.join(p, v)).size, mtime: fs.statSync(path.join(p, v)).mtimeMs });
+      L.push({ name: f + '/' + v, judul: f, pv, caption: bacaCaption(p), uploaded: !!tanda[f], ...(iklan ? { jenis: 'iklan', iklan } : {}), thumb: th ? f + '/' + th : null, tv: th ? mtimeOf(path.join(p, th)) : 0, size: fs.statSync(path.join(p, v)).size, mtime: fs.statSync(path.join(p, v)).mtimeMs });
     } else if (VIDEO.test(f)) {
       const base = path.parse(f).name, th = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => fs.existsSync(path.join(dir, t)));
       L.push({ name: f, thumb: th || null, size: st.size, mtime: st.mtimeMs });
