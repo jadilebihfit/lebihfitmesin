@@ -73,6 +73,8 @@ const namaJudul = n => String(n || 'video').replace(/[<>:"/\\|?*\x00-\x1f]+/g, '
 // tanda "sudah diupload" per folder output (cuma tampilan, file nggak dipindah): studio/tandai.json
 const TANDA = path.join(__dirname, 'tandai.json');
 const bacaTanda = () => { try { return JSON.parse(fs.readFileSync(TANDA, 'utf8')); } catch { return {}; } };
+// caption.txt di folder output (carousel/quotes/video); bagian "(catatan internal" nggak ikut
+const bacaCaption = p => { try { return fs.readFileSync(path.join(p, 'caption.txt'), 'utf8').split('\n---\n(catatan internal')[0].trim(); } catch { return ''; } };
 function daftarOutput() {
   const tanda = bacaTanda();
   const dir = path.join(ROOT, 'output'), L = [];
@@ -82,7 +84,7 @@ function daftarOutput() {
       const isi = fs.readdirSync(p), v = isi.find(x => VIDEO.test(x));
       if (!v) {   // carousel / quotes: folder isi 01.jpg, 02.jpg, ... + caption.txt
         const S = isi.filter(x => IMG.test(x)).sort(); if (!S.length) continue;
-        let caption = ''; try { caption = fs.readFileSync(path.join(p, 'caption.txt'), 'utf8').split('\n---\n(catatan internal')[0].trim(); } catch {}
+        const caption = bacaCaption(p);
         let ik = null; if (isi.includes('iklan.json')) try { ik = JSON.parse(fs.readFileSync(path.join(p, 'iklan.json'), 'utf8')); } catch {}   // iklan gambar statis
         L.push({ name: f + '/' + S[0], judul: f, ...(ik ? { jenis: 'iklan', iklan: ik } : { jenis: S.length > 1 ? 'carousel' : 'quotes' }), slides: S.map(x => f + '/' + x), caption, uploaded: !!tanda[f], thumb: f + '/' + S[0],
           size: S.reduce((n, x) => n + fs.statSync(path.join(p, x)).size, 0), mtime: fs.statSync(path.join(p, S[0])).mtimeMs });
@@ -91,7 +93,7 @@ function daftarOutput() {
       const base = path.parse(v).name, th = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => isi.includes(t)) || isi.find(x => IMG.test(x));
       let iklan = null; if (isi.includes('iklan.json')) try { iklan = JSON.parse(fs.readFileSync(path.join(p, 'iklan.json'), 'utf8')); } catch {}
       const pv = isi.includes('pv') && fs.existsSync(path.join(p, 'pv', base + '.mp4')) ? f + '/pv/' + base + '.mp4' : null;   // versi ringan buat diputar di HP
-      L.push({ name: f + '/' + v, judul: f, pv, uploaded: !!tanda[f], ...(iklan ? { jenis: 'iklan', iklan } : {}), thumb: th ? f + '/' + th : null, size: fs.statSync(path.join(p, v)).size, mtime: fs.statSync(path.join(p, v)).mtimeMs });
+      L.push({ name: f + '/' + v, judul: f, pv, caption: bacaCaption(p), uploaded: !!tanda[f], ...(iklan ? { jenis: 'iklan', iklan } : {}), thumb: th ? f + '/' + th : null, size: fs.statSync(path.join(p, v)).size, mtime: fs.statSync(path.join(p, v)).mtimeMs });
     } else if (VIDEO.test(f)) {
       const base = path.parse(f).name, th = ['.jpg', '.png', '.webp'].map(e => base + e).find(t => fs.existsSync(path.join(dir, t)));
       L.push({ name: f, thumb: th || null, size: st.size, mtime: st.mtimeMs });
