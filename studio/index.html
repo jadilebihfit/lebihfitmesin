@@ -568,15 +568,15 @@ function kartuFolder(v){if(!v.judul)return kartu(v);const th=v.thumb?'/media/out
  (v.uploaded?'<span class="upbadge">✓ UPLOADED</span>':'')+
  '<div class="n"><div class="t">'+(v.jenis==='carousel'?'🖼 ':v.jenis==='quotes'?'💬 ':v.jenis==='iklan'?'📣 '+(v.iklan.funnel||'')+' · ':'📁 ')+esc(v.jenis==='iklan'?v.iklan.kode+' '+(v.iklan.hook||v.iklan.judul):v.judul)+'</div><div class="m">'+tgl(v.mtime)+' · '+(v.slides?v.slides.length+' slide':'2 file')+'</div>'+upCek(v)+'</div></div>';}
 // carousel / quotes: geser per slide, unduh satu-satu / semua, copy caption
-function isiSlide(v){const u=f=>'/media/output/'+encodeURIComponent(f),S=v.slides;
- return '<div><div class="car" id="car" onscroll="dotCar()">'+S.map((f,i)=>'<div class="sl"><img src="'+u(f)+'?w=1080" loading="lazy"><span class="no">'+(i+1)+'/'+S.length+'</span><a class="b mini dl" href="'+u(f)+'" download>⬇</a></div>').join('')+'</div>'+
+function isiSlide(v){const u=f=>'/media/output/'+encodeURIComponent(f)+'?v='+(v.tv||0),S=v.slides;
+ return '<div><div class="car" id="car" onscroll="dotCar()">'+S.map((f,i)=>'<div class="sl"><img src="'+u(f)+'&w=1080" loading="lazy"><span class="no">'+(i+1)+'/'+S.length+'</span><a class="b mini dl" href="'+u(f)+'" download>⬇</a></div>').join('')+'</div>'+
   (S.length>1?'<div class="cdots" id="cdots">'+S.map((_,i)=>'<i class="'+(i?'':'on')+'"></i>').join('')+'</div>':'<div style="height:10px"></div>')+
   '<div class="aksi"><span class="b mini kuning" onclick="unduhSemua()">⬇ Unduh '+(S.length>1?'semua ('+S.length+' slide)':'gambar')+'</span>'+(v.caption?'<span class="b mini" onclick="copyCap(this)">📋 Copy caption</span>':'')+'</div>'+
   '<div class="'+(v.uploaded?'fold up':'')+'" style="border:0;background:none">'+upCek(v)+'</div>'+
   (v.caption?'<div class="vlbl" style="margin:14px 2px 0">Caption</div><div class="capt">'+esc(v.caption)+'</div>':'')+'</div>';}
 function dotCar(){const c=$('#car');if(!c||!$('#cdots'))return;const i=Math.round(c.scrollLeft/(c.clientWidth+10));$('#cdots').querySelectorAll('i').forEach((d,k)=>d.classList.toggle('on',k===i));}
 function vSub(){return (files.output||[]).find(x=>x.judul===sub);}
-async function unduhSemua(){const v=vSub();if(!v)return;for(const f of v.slides){const a=document.createElement('a');a.href='/media/output/'+encodeURIComponent(f);a.download=f.split('/').pop();document.body.appendChild(a);a.click();a.remove();await new Promise(r=>setTimeout(r,450));}}
+async function unduhSemua(){const v=vSub();if(!v)return;for(const f of v.slides){const a=document.createElement('a');a.href='/media/output/'+encodeURIComponent(f)+'?v='+(v.tv||0);a.download=f.split('/').pop();document.body.appendChild(a);a.click();a.remove();await new Promise(r=>setTimeout(r,450));}}
 async function copyCap(b){const v=vSub();if(!v)return;try{await navigator.clipboard.writeText(v.caption);b.textContent='✓ Ke-copy';}catch{const t=document.createElement('textarea');t.value=v.caption;document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();b.textContent='✓ Ke-copy';}setTimeout(()=>b.textContent='📋 Copy caption',1800);}
 function upCek(v){return '<label class="upck" onclick="event.stopPropagation()"><input type="checkbox" data-j="'+esc(v.judul)+'" '+(v.uploaded?'checked':'')+' onchange="tandai(this.dataset.j,this.checked)"> '+(v.uploaded?'Sudah diupload':'Tandai sudah upload')+'</label>';}
 async function tandai(j,on){const v=(files.output||[]).find(x=>x.judul===j);if(v)v.uploaded=on;render();
