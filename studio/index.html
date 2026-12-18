@@ -185,7 +185,7 @@ select{color:var(--ink)}select option{background:#222}
 .cm.c{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:5px;width:92%}
 .cm.c p{margin:0 0 8px}.cm.c p:last-child{margin:0}.cm.c ul,.cm.c ol{margin:4px 0 8px;padding-left:20px}.cm.c h3,.cm.c h4{margin:10px 0 6px;font-size:15px}
 .cm code{font:12.5px JB,ui-monospace,monospace;background:#2a2a2a;padding:1px 5px;border-radius:5px}.cm.u code{background:rgba(0,0,0,.12)}
-.cm pre{background:#0f0f0f;border:1px solid var(--line);border-radius:10px;padding:9px;overflow-x:auto;margin:6px 0}.cm pre code{background:none;padding:0;white-space:pre}
+.kode{margin:8px 0}.kode .mini{display:flex;width:100%;justify-content:center;margin:0 0 6px;padding:11px;font-size:14px;cursor:pointer;box-sizing:border-box}.cm pre{background:#0f0f0f;border:1px solid var(--line);border-radius:10px;padding:9px;overflow-x:auto;margin:6px 0}.cm pre code{background:none;padding:0;white-space:pre}
 .cm table{border-collapse:collapse;font-size:13px;margin:6px 0;display:block;overflow-x:auto}.cm td,.cm th{border:1px solid var(--line);padding:4px 7px}
 .cm .meta{font-size:11px;color:var(--mut);margin-top:6px}.cm.u .meta{color:#3b4a10}
 .cm img.lp{max-width:160px;max-height:160px;border-radius:10px;display:block;margin-bottom:6px}
@@ -701,9 +701,13 @@ function chatPilih(id){if(id===CHR)return;CHR=id;localStorage.setItem('chRoom',i
 function chatNama(){const r=(CH.rooms||[]).find(x=>x.id===CHR);const n=prompt('Nama room:',r?r.nama:'');if(n&&n.trim())chatAksi('nama',{nama:n.trim()});}
 function chatHapus(){const r=(CH.rooms||[]).find(x=>x.id===CHR);if(r&&confirm('Hapus room "'+r.nama+'"? Riwayatnya diarsip, room lain nggak kena.'))chatAksi('hapus');}
 const mdIn=t=>esc(t).replace(/`([^`\n]+)`/g,'<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g,'<b>$1</b>').replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,]|$)/g,'$1<i>$2</i>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank">$1</a>');
+// tombol copy di tiap kotak kode/prompt chat (http LAN nggak punya navigator.clipboard -> pakai textarea)
+async function salinKode(b){const t=b.parentNode.querySelector('code').textContent;let ok=true;
+ try{await navigator.clipboard.writeText(t);}catch{const e=document.createElement('textarea');e.value=t;e.readOnly=true;e.style.cssText='position:fixed;top:0;left:0;opacity:0;font-size:16px';document.body.appendChild(e);e.select();e.setSelectionRange(0,t.length);ok=document.execCommand('copy');e.remove();}
+ b.textContent=ok?'✓ Ke-copy':'Gagal, blok manual';setTimeout(()=>b.textContent='📋 Copy',1800);}
 function md(src){const L=String(src||'').split('\n');let o='',i=0;
  while(i<L.length){let l=L[i];
-  if(/^```/.test(l)){let c=[];i++;while(i<L.length&&!/^```/.test(L[i]))c.push(L[i++]);i++;o+='<pre><code>'+esc(c.join('\n'))+'</code></pre>';continue;}
+  if(/^```/.test(l)){let c=[];i++;while(i<L.length&&!/^```/.test(L[i]))c.push(L[i++]);i++;o+='<div class="kode"><span class="b mini kuning" onclick="salinKode(this)">📋 Copy</span><pre><code>'+esc(c.join('\n'))+'</code></pre></div>';continue;}
   if(/^\|.*\|\s*$/.test(l)){let r=[];while(i<L.length&&/^\|.*\|\s*$/.test(L[i]))r.push(L[i++]);r=r.filter(x=>!/^\|[\s:|-]+\|\s*$/.test(x));
    o+='<table>'+r.map((x,k)=>'<tr>'+x.trim().slice(1,-1).split('|').map(c=>(k?'<td>':'<th>')+mdIn(c.trim())+(k?'</td>':'</th>')).join('')+'</tr>').join('')+'</table>';continue;}
   let m=/^(#{1,4})\s+(.*)/.exec(l);if(m){o+='<h4>'+mdIn(m[2])+'</h4>';i++;continue;}
