@@ -29,6 +29,21 @@ function route(req, res, u, json) {
         const teks = String(d.teks || '').trim().slice(0, 20000), lamp = (Array.isArray(d.lampiran) ? d.lampiran : []).map(String).filter(f => /^[\w.-]+$/.test(f) && fs.existsSync(path.join(LAMP, f)));
         if (!teks && !lamp.length) return json({ error: 'pesan kosong' }, 400);
         r.pesan.push({ id: id(), dari: 'user', teks, lampiran: lamp, waktu: Date.now(), status: 'antri' });
+      } else if (d.aksi === 'ubah') {   // EDIT pesan user. Masih antri: diganti di tempat. Pesan terakhir yang udah/lagi dijawab: versi lama + jawabannya disimpan (diganti), versi baru masuk antrian
+        const i = r.pesan.findIndex(m => m.id === d.id && m.dari === 'user'), m = r.pesan[i], teks = String(d.teks || '').trim().slice(0, 20000);
+        if (!m || m.diganti) return json({ error: 'Pesannya nggak ketemu' }, 404);
+        if (!teks && !(m.lampiran || []).length) return json({ error: 'pesan kosong' }, 400);
+        if (m.status === 'antri') { m.teks = teks; m.diedit = Date.now(); }
+        else {
+          const terakhir = [...r.pesan].reverse().find(x => x.dari === 'user' && !x.diganti && x.status !== 'antri');
+          if (terakhir !== m) return json({ error: 'Yang bisa diedit cuma pesan terakhir, atau pesan yang masih antri.' }, 409);
+          const balas = r.pesan.filter(x => x.untuk === m.id); for (const b of balas) if (b.status === 'proses') b.stop = true;   // lagi dijawab -> distop dulu
+          const baru = { id: id(), dari: 'user', teks, lampiran: m.lampiran || [], waktu: Date.now(), status: 'antri', edit: { dari: m.id, teks: String(m.teks || '').slice(0, 3000), sudah: balas.some(b => String(b.teks || '').trim()) } };
+          m.diganti = baru.id; for (const b of balas) b.diganti = baru.id;
+          r.pesan.splice(Math.max(i, ...balas.map(b => r.pesan.indexOf(b))) + 1, 0, baru);   // dijawab duluan sebelum pesan lain yang lagi antri
+        }
+      } else if (d.aksi === 'batal1') {   // batalin satu pesan yang masih antri
+        const m = r.pesan.find(x => x.id === d.id && x.dari === 'user' && x.status === 'antri'); if (m) m.status = 'batal';
       } else if (d.aksi === 'stop') {
         for (const m of r.pesan) { if (m.dari === 'user' && m.status === 'antri') m.status = 'batal'; if (m.dari === 'claude' && m.status === 'proses') m.stop = true; }
       } else if (d.aksi === 'baru') {   // room baru = obrolan baru (Claude mulai dari nol), room lain tetap jalan
@@ -70,8 +85,10 @@ function route(req, res, u, json) {
     if (!q) { simpan(); json({ tugas: null }); return true; }
     q.status = 'selesai';
     const b = { id: id(), dari: 'claude', teks: '', langkah: [], waktu: Date.now(), status: 'proses', untuk: q.id };
-    r.pesan.push(b); simpan();
-    json({ tugas: { balas: b.id, room: r.id, nama: r.nama, teks: q.teks, lampiran: q.lampiran.map(f => path.join(LAMP, f)), sesi: r.sesi } });
+    r.pesan.splice(r.pesan.indexOf(q) + 1, 0, b); simpan();   // jawaban tepat di bawah pesannya, walau di belakangnya ada pesan lain yang antri
+    // pesan hasil edit: Claude dikasih tau pesan lamanya diganti (sesinya masih inget yang lama)
+    const teks = q.edit && q.edit.sudah ? `[USER NGEDIT PESANNYA YANG TADI]\nPesan lama:\n"""\n${q.edit.teks}\n"""\nPesan itu DIGANTI sama yang di bawah. Kerjain versi baru aja, jangan dua-duanya. Kalau versi lama udah sempat ngubah sesuatu yang nggak sesuai sama versi baru, sesuaiin seperlunya dan bilang ke user.\n\nPesan baru:\n${q.teks}` : q.teks;
+    json({ tugas: { balas: b.id, room: r.id, nama: r.nama, teks, lampiran: q.lampiran.map(f => path.join(LAMP, f)), sesi: r.sesi } });
     return true;
   }
   if (p === '/api/chat/lapor' && req.method === 'POST') {

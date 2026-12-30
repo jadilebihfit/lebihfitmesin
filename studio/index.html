@@ -188,6 +188,9 @@ select{color:var(--ink)}select option{background:#222}
 .kode{margin:8px 0}.kode .mini{display:flex;width:100%;justify-content:center;margin:0 0 6px;padding:11px;font-size:14px;cursor:pointer;box-sizing:border-box}.cm pre{background:#0f0f0f;border:1px solid var(--line);border-radius:10px;padding:9px;overflow-x:auto;margin:6px 0}.cm pre code{background:none;padding:0;white-space:pre}
 .cm table{border-collapse:collapse;font-size:13px;margin:6px 0;display:block;overflow-x:auto}.cm td,.cm th{border:1px solid var(--line);padding:4px 7px}
 .cm .meta{font-size:11px;color:var(--mut);margin-top:6px}.cm.u .meta{color:#3b4a10}
+.cact{margin-left:8px;font-weight:700;cursor:pointer;text-decoration:underline;white-space:nowrap}.cm.u.ced{outline:2px dashed var(--ink);outline-offset:2px}
+.cver{align-self:flex-end;font-size:12px;color:var(--mut);cursor:pointer;text-decoration:underline;margin-bottom:-4px}.clama{display:flex;flex-direction:column;gap:10px;opacity:.55;border-left:2px solid var(--line);padding-left:8px}
+.clamp .cedb{background:var(--lime);color:#111;font-weight:700}
 .cm img.lp{max-width:160px;max-height:160px;border-radius:10px;display:block;margin-bottom:6px}
 .cstep{margin:0 0 8px;font-size:12.5px;color:var(--mut)}.cstep summary{cursor:pointer;list-style:none}.cstep summary::-webkit-details-marker{display:none}
 .cstep ol{margin:6px 0 0;padding-left:18px;max-height:260px;overflow:auto}.cstep li{margin:2px 0;font:12px JB,ui-monospace,monospace}.cstep li.t{font-family:Inter,sans-serif;font-style:italic}
@@ -352,7 +355,7 @@ select{color:var(--ink)}select option{background:#222}
   <div id="chl"></div>
   <div class="cbar" id="cbar" style="display:none"><div class="clamp" id="clamp"></div><div class="in">
    <button class="cb" title="Lampirin gambar/file" onclick="$('#cfile').click()">📎</button><input type="file" id="cfile" multiple style="display:none" onchange="chatLampir(this.files)">
-   <textarea id="cin" rows="1" placeholder="Tulis revisi… (Enter = baris baru)" oninput="this.style.height='auto';this.style.height=Math.min(160,this.scrollHeight)+'px'"></textarea>
+   <textarea id="cin" rows="1" placeholder="Tulis revisi… (Enter = baris baru)" oninput="this.style.height='auto';this.style.height=Math.min(160,this.scrollHeight)+'px';chatTombol()"></textarea>
    <button class="cb go" id="cgo" title="Kirim" onclick="chatKirim()">➤</button></div></div>
  </section>
 </div>
@@ -691,6 +694,7 @@ if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch
 
 // ---- tab CHAT: revisi lewat Claude Code di PC (studio/chat.js + worker/chat.js) ----
 const setToph=()=>document.documentElement.style.setProperty('--toph',document.querySelector('.top').offsetHeight+'px');addEventListener('resize',setToph);addEventListener('load',setToph);setTimeout(setToph,0);
+let CHE=null,CHV={},CHDRAF='';   // CHE = id pesan yang lagi diedit, CHV = versi lama yang lagi dibuka, CHDRAF = tulisan sebelum mulai edit
 let CH={pesan:[],online:false,sibuk:false,rooms:[]},CLAMP=[],chT=null,chSeen=0,CHR=localStorage.getItem('chRoom')||'';
 let chSeenR={};try{chSeenR=JSON.parse(localStorage.getItem('chSeenR')||'{}');}catch{}
 // room: tiap room obrolan sendiri (sesi Claude sendiri), bisa jalan barengan
@@ -723,23 +727,40 @@ function chatRender(){if(view==='chat'){chSeenR[CHR]=Date.now();localStorage.set
  chSeen=Date.now();$('#chn').style.display='none';
  $('#chst').h='<i class="'+(CH.online?'on':'')+'"></i>PC '+(CH.online?'online':'offline');
  const bawah=innerHeight+scrollY>=document.body.scrollHeight-160;
- $('#chl').h=CH.pesan.length?CH.pesan.map(m=>{
-  if(m.dari==='user')return '<div class="cm u">'+(m.lampiran||[]).map(f=>/\.(png|jpe?g|webp|gif)$/i.test(f)?'<img class="lp" src="/api/chat/file/'+esc(f)+'">':'<div>📎 '+esc(f)+'</div>').join('')+esc(m.teks)+'<div class="meta">'+jamCh(m.waktu)+(m.status==='antri'?' · ⏳ antri':m.status==='batal'?' · dibatalin':'')+'</div></div>';
+ // edit pesan: yang masih antri + pesan terakhir yang udah dijawab. Versi lama (diganti) disembunyiin, bisa dibuka lagi
+ const P=CH.pesan,akhirU=[...P].reverse().find(x=>x.dari==='user'&&!x.diganti&&x.status!=='antri');
+ const bubble=(m,lama)=>{
+  if(m.dari==='user'){const bisa=!lama&&!m.diganti&&(m.status==='antri'||m===akhirU),nLama=P.filter(x=>x.diganti===m.id&&x.dari==='user').length;
+   return (m.edit&&nLama&&!lama?'<div class="cver" onclick="CHV[\''+m.id+'\']=!CHV[\''+m.id+'\'];chatRender()">🕘 '+(CHV[m.id]?'Sembunyiin':'Lihat')+' versi sebelum diedit</div>':'')+
+   (m.edit&&CHV[m.id]&&!lama?'<div class="clama">'+P.filter(x=>x.diganti===m.id).map(x=>bubble(x,1)).join('')+'</div>':'')+
+   '<div class="cm u'+(CHE===m.id?' ced':'')+'">'+(m.lampiran||[]).map(f=>/\.(png|jpe?g|webp|gif)$/i.test(f)?'<img class="lp" src="/api/chat/file/'+esc(f)+'">':'<div>📎 '+esc(f)+'</div>').join('')+esc(m.teks)+
+   '<div class="meta">'+jamCh(m.waktu)+(m.edit||m.diedit?' · ✏️ diedit':'')+(m.status==='antri'?' · ⏳ antri':m.status==='batal'?' · dibatalin':'')+
+   (bisa?' <span class="cact" onclick="chatEdit(\''+m.id+'\')">✎ Edit</span>'+(m.status==='antri'?' <span class="cact" onclick="chatAksi(\'batal1\',{id:\''+m.id+'\'})">✕ Batal</span>':''):'')+'</div></div>';}
   const L=m.langkah||[],jalan=m.status==='proses',alat=L.filter(x=>x.k==='alat');
   const st=alat.length?'<details class="cstep"'+(jalan?' open':'')+'><summary>⚙️ '+alat.length+' langkah'+(jalan?' (jalan…)':'')+' ▾</summary><ol>'+L.map(x=>'<li class="'+(x.k==='teks'?'t':'')+'">'+esc(x.v)+'</li>').join('')+'</ol></details>':'';
   const dur=m.selesai?Math.round((m.selesai-m.waktu)/1000):0;
   return '<div class="cm c">'+st+(m.teks?md(m.teks):jalan?'':'<p>(kosong)</p>')+(jalan?'<div class="cnow">'+(L.length?esc(L[L.length-1].v):'Claude lagi mikir…')+'</div>':'')+
-   '<div class="meta">'+jamCh(m.waktu)+(dur?' · '+(dur>=60?Math.floor(dur/60)+'m ':'')+dur%60+' dtk':'')+({gagal:' · ❌ gagal',stop:' · ⏹ dihentikan'}[m.status]||'')+'</div></div>';}).join('')
+   '<div class="meta">'+jamCh(m.waktu)+(dur?' · '+(dur>=60?Math.floor(dur/60)+'m ':'')+dur%60+' dtk':'')+({gagal:' · ❌ gagal',stop:' · ⏹ dihentikan'}[m.status]||'')+'</div></div>';};
+ if(CHE&&!P.some(x=>x.id===CHE&&!x.diganti))chatEditBatal(1);   // pesan yang lagi diedit udah keburu dijawab/diganti
+ $('#chl').h=P.length?P.filter(m=>!m.diganti).map(m=>bubble(m)).join('')
   :'<div class="cempty">Tulis revisi di bawah, misalnya:<br><i>"ganti kaos A2 TOF jadi hijau, render ulang video itu aja"</i><br><br>Claude Code di PC yang ngerjain (sama kayak di terminal) dan di akhir push perubahannya ke GitHub.<br><br>Mau jalanin task lain barengan? Klik <b>＋ Room</b>.</div>';
- const g=$('#cgo');if(CH.sibuk){g.className='cb st';g.textContent='■';g.title='Stop';g.onclick=()=>chatAksi('stop');}else{g.className='cb go';g.textContent='➤';g.title='Kirim';g.onclick=chatKirim;}
- $('#clamp').h=CLAMP.map((f,i)=>'<span>📎 '+esc(f.replace(/^[a-z0-9]+_/,''))+' <b style="cursor:pointer" onclick="CLAMP.splice('+i+',1);chatRender()">✕</b></span>').join('');
+ chatTombol();
+ $('#clamp').h=(CHE?'<span class="cedb">✏️ Ngedit pesan'+(P.find(x=>x.id===CHE&&x.status!=='antri')?', dikirim ulang':'')+' <b style="cursor:pointer" onclick="chatEditBatal()">✕ Batal</b></span>':'')+CLAMP.map((f,i)=>'<span>📎 '+esc(f.replace(/^[a-z0-9]+_/,''))+' <b style="cursor:pointer" onclick="CLAMP.splice('+i+',1);chatRender()">✕</b></span>').join('');
  if(bawah)scrollTo(0,document.body.scrollHeight);}
-function chatSet(j){CH=j;if(CHR!==j.room){CHR=j.room;localStorage.setItem('chRoom',CHR);}chatRender();}
+function chatSet(j){CH=j;if(CHR!==j.room){CHR=j.room;localStorage.setItem('chRoom',CHR);if(CHE)chatEditBatal(1);}chatRender();}
 async function chatLoad(){const rid=CHR;try{const r=await fetch('/api/chat?room='+encodeURIComponent(rid));if(r.ok){const j=await r.json();if(rid===CHR)chatSet(j);}}catch{}}   // pindah room di tengah jalan -> hasil lama dibuang
 async function chatAksi(aksi,x={}){
  const r=await fetch('/api/chat',{method:'POST',body:JSON.stringify({aksi,room:CHR,...x})});const j=await r.json().catch(()=>({}));if(!r.ok)return alert(j.error||'gagal');chatSet(j);
  if(aksi==='baru'||aksi==='hapus')scrollTo(0,0);}
-async function chatKirim(){const t=$('#cin').value.trim();if(!t&&!CLAMP.length)return;
+// tombol bawah: lagi ada yang dikerjain + kotak kosong = Stop; ada tulisan = Kirim (masuk antrian, dijawab habis yang sekarang)
+function chatTombol(){const g=$('#cgo'),ada=$('#cin').value.trim()||CLAMP.length||CHE;$('#cin').placeholder=CHE?'Tulis ulang pesannya…':CH.sibuk?'Ketik lagi, masuk antrian…':'Tulis revisi… (Enter = baris baru)';
+ if(CH.sibuk&&!ada){g.className='cb st';g.textContent='■';g.title='Stop';g.onclick=()=>chatAksi('stop');}else{g.className='cb go';g.textContent=CHE?'✓':'➤';g.title=CHE?'Simpan edit':'Kirim';g.onclick=chatKirim;}}
+function chatEdit(id){const m=CH.pesan.find(x=>x.id===id);if(!m)return;if(!CHE)CHDRAF=$('#cin').value;CHE=id;const c=$('#cin');c.value=m.teks;c.style.height='auto';c.style.height=Math.min(160,c.scrollHeight)+'px';c.focus();chatRender();}
+function chatEditBatal(diam){CHE=null;const c=$('#cin');c.value=CHDRAF;CHDRAF='';c.style.height='';if(!diam)chatRender();}
+async function chatKirim(){const t=$('#cin').value.trim();
+ if(CHE){const id=CHE,r=await fetch('/api/chat',{method:'POST',body:JSON.stringify({aksi:'ubah',room:CHR,id,teks:t})});const j=await r.json().catch(()=>({}));
+  if(!r.ok)return alert(j.error==='aksi?'?'Fitur edit butuh server Studio di-restart dulu.':(j.error||'gagal'));chatEditBatal(1);chatSet(j);scrollTo(0,document.body.scrollHeight);return;}
+ if(!t&&!CLAMP.length)return;
  await chatAksi('kirim',{teks:t,lampiran:CLAMP});$('#cin').value='';$('#cin').style.height='';CLAMP=[];chatRender();scrollTo(0,document.body.scrollHeight);}
 async function chatLampir(fl){for(const f of fl){const r=await fetch('/api/chat/file?nama='+encodeURIComponent(f.name),{method:'POST',body:f});const j=await r.json().catch(()=>({}));if(j.file)CLAMP.push(j.file);else alert('Gagal upload '+f.name);}$('#cfile').value='';chatRender();}
 let chTick=0;setInterval(()=>{chTick++;if(document.visibilityState==='visible'&&(view==='chat'||chTick%10===0))chatLoad();},1500);chatLoad();
